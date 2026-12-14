@@ -1,0 +1,222 @@
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { algoRun, type Run } from '../content/runs.ts'
+import { algoById } from '../content/code.ts'
+import type { Session } from '../engine/session.ts'
+import { recordSession, type Outcome } from '../stats/record.ts'
+import { streak, minutesByDay, dayKey } from '../stats/goals.ts'
+import { getData, setSettings, update, useData, useSaveError } from '../stats/store.ts'
+import { setAmbient } from './sound.ts'
+import { TypingTest } from './TypingTest.tsx'
+import { Results } from './Results.tsx'
+import { Today } from './Today.tsx'
+import { Library, SHELVES } from './Library.tsx'
+import { Academy, LessonStage } from './Academy.tsx'
+import { Shadow } from './Shadow.tsx'
+import { Icon, type IconName } from './Icon.tsx'
+import { useT } from './i18n.ts'
+import { playWordDrill } from './launch.ts'
+
+const Stats = lazy(() => import('./Stats.tsx').then((m) => ({ default: m.Stats })))
+const Settings = lazy(() => import('./Settings.tsx').then((m) => ({ default: m.Settings })))
+
+const VIEWS: [id: string, label: string, icon: IconName][] = [
+  ['today', 'Today', 'today'], ['library', 'Library', 'library'], ['academy', 'Academy', 'hand'], ['progress', 'Progress', 'progress'], ['settings', 'Settings', 'settings'],
+]
+
+/** Starts a run; `next` builds the follow-up (next passage, next algorithm, a new drill). */
+export type Play = (run: Run, next?: () => Run | null) => void
+
+const FONTS: Record<string, string> = {
+  mono: 'ui-monospace, "JetBrains Mono", "Cascadia Code", "SF Mono", Menlo, Consolas, monospace',
+  sans: 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Arabic", sans-serif',
+  serif: 'Charter, "Iowan Old Style", Georgia, "Noto Serif", "Noto Naskh Arabic", serif',
+}
+
+// Routes live in the hash (#/today, #/library/code, #/type) so Back, reload and links behave.
+const readRoute = () => {
+  let [view = 'today', sub = ''] = location.hash.replace(/^#\/?/, '').split('/')
+  if (view === 'drills') [view, sub] = ['academy', 'drills'] // old links: drills now live in the Academy
+  return { view: view === 'type' || VIEWS.some((v) => v[0] === view) ? view : 'today', sub }
+}
+/** The Typolearn mark: a keycap with a "t" and a caret. Same drawing as public/favicon.svg. */
+const Logo = () => (
+  <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden>
+    <rect width="32" height="32" rx="8" fill="var(--accent)" />
+    <path d="M11.5 8v11a3 3 0 0 0 3 3H16M8 12.5h7.5M19.5 22H25" fill="none" stroke="var(--on-accent)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+)
+
+const go = (path: string) => { if (location.hash !== `#/${path}`) location.hash = `/${path}` }
+
+export function App() {
+  const data = useData()
+  const saveError = useSaveError()
+  const t = useT()
+  const { settings } = data
+  const [route, setRoute] = useState(readRoute)
+  const [active, setActive] = useState<{ run: Run; next?: () => Run | null; key: number } | null>(null)
+  const [result, setResult] = useState<{ session: Session; outcome: Outcome | null } | null>(null)
+  const { focus } = data
+  const [focusSummary, setFocusSummary] = useState<{ minutes: number; sessions: number; chars: number } | null>(null)
+  const [now, setNow] = useState(Date.now())
+  const typing = route.view === 'type' && !!active
+
+  useEffect(() => {
+    const onHash = () => {
+      const r = readRoute()
+      setRoute(r)
+      if (r.view !== 'type') (setActive(null), setResult(null))
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+  // A reload or link to #/type has no run to show.
+  useEffect(() => { if (route.view === 'type' && !active) location.replace('#/today') }, [route.view, active])
+
+  const play: Play = (run, next) => {
+    setResult(null)
+    setActive((a) => ({ run, next, key: (a?.key ?? 0) + 1 }))
+    go('type')
+  }
+  const back = () => (history.length > 1 ? history.back() : location.replace('#/today'))
+
+  useEffect(() => {
+    const root = document.documentElement
+    root.dataset.theme = settings.theme
+    root.dataset.motion = settings.reduceMotion ? 'reduced' : ''
+    root.lang = settings.uiLang
+    root.dir = settings.uiLang === 'ar' ? 'rtl' : 'ltr'
+    const custom = settings.customFont.replace(/["';{}\\]/g, '').trim()
+    root.style.setProperty('--type-font', settings.font === 'custom' && custom ? `"${custom}", ${FONTS.mono}` : FONTS[settings.font] ?? FONTS.mono)
+    root.style.setProperty('--type-size', `${settings.fontSize}px`)
+  }, [settings.reduceMotion, settings.theme, settings.uiLang, settings.font, settings.customFont, settings.fontSize])
+
+  useEffect(() => setAmbient(settings.ambient, settings.volume), [settings.ambient, settings.volume])
+
+  // The timer is stored, so a reload mid-session continues it. A timer that ran out while the
+  // app was closed is cleared without a summary: nobody was there to see it.
+  useEffect(() => {
+    if (!focus) return
+    const id = setInterval(() => {
+      const at = Date.now()
+      setNow(at)
+      if (at < focus.endsAt) return
+      if (at - focus.endsAt < 60000) {
+        const done = getData().sessions.filter((s) => s.at >= focus.startedAt)
+        setFocusSummary({ minutes: focus.minutes, sessions: done.length, chars: done.reduce((n, s) => n + s.chars, 0) })
+        update((d) => ({ focusDone: d.focusDone + 1, focus: null }))
+      } else update({ focus: null })
+    }, 1000)
+    return () => clearInterval(id)
+  }, [focus])
+
+  const shelf = SHELVES.some((s) => s[0] === route.sub) ? route.sub : SHELVES.some((s) => s[0] === settings.shelf) ? settings.shelf : 'words'
+  const open = (view: string) => go(view === 'library' ? `library/${shelf}` : view)
+
+  // Number keys switch views when not typing.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (typing || e.ctrlKey || e.metaKey || e.altKey) return
+      if ((e.target as HTMLElement).closest('input, textarea, select')) return
+      const i = Number(e.key) - 1
+      if (i >= 0 && i < VIEWS.length) open(VIEWS[i][0])
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [typing, shelf])
+
+  const onFinish = (session: Session) => setResult({ session, outcome: recordSession(active!.run, session) })
+  const today = minutesByDay(data.sessions).get(dayKey(Date.now())) ?? 0
+  const days = streak(data.sessions, settings.dailyGoalMinutes)
+  const left = focus ? Math.max(0, Math.ceil((focus.endsAt - now) / 1000)) : 0
+
+  return (
+    <div className={`app${typing ? ' is-typing' : ''}`}>
+      <a className="skip" href="#main" onClick={(e) => (e.preventDefault(), document.getElementById('main')?.focus())}>{t('Skip to content')}</a>
+      <header className="top fade-when-typing">
+        <button className="logo" onClick={() => open('today')} aria-label={t('Typolearn, go to Today')}><Logo /><span className="logo-word">typolearn</span></button>
+        <nav className="nav" aria-label={t('Main menu')}>
+          {VIEWS.map(([id, label, icon], i) => {
+            const on = !typing && route.view === id
+            return (
+              <button key={id} className={on ? 'on' : ''} aria-current={on ? 'page' : undefined} onClick={() => open(id)} title={`${t(label)} (${i + 1})`}>
+                <Icon name={icon} /><span>{t(label)}</span>
+              </button>
+            )
+          })}
+        </nav>
+        <div className="top-right">
+          <span className="goal" title={t('Daily goal: {done} of {goal} minutes. {days}-day streak', { done: Math.round(today), goal: settings.dailyGoalMinutes, days })}>
+            <span className="goal-ring" style={{ '--p': Math.min(1, today / settings.dailyGoalMinutes) } as React.CSSProperties} aria-hidden />
+            <span className="sr-only">{t('Daily goal {done} of {goal} minutes.', { done: Math.round(today), goal: settings.dailyGoalMinutes })}</span>
+            {days > 0 && <span><Icon name="flame" size={14} /> {days}<span className="sr-only">{t('-day streak')}</span></span>}
+          </span>
+          {focus ? (
+            <button className="focus-on" onClick={() => update({ focus: null })} title={t('End focus session')}>
+              <Icon name="focus" size={16} /> {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')} <Icon name="x" size={14} />
+            </button>
+          ) : (
+            <select className="focus-select" aria-label={t('Start a focus timer')} title={t('Focus timer: track a timed block of practice')} value="" onChange={(e) => {
+              const m = Number(e.target.value)
+              update({ focus: { minutes: m, startedAt: Date.now(), endsAt: Date.now() + m * 60000 } })
+              setNow(Date.now())
+            }}>
+              <option value="" disabled>{t('Focus timer')}</option>
+              {[10, 20, 30].map((m) => <option key={m} value={m}>{t('{n} min', { n: m })}</option>)}
+            </select>
+          )}
+        </div>
+      </header>
+
+      {saveError && (
+        <div className="save-error" role="alert" title={saveError}>
+          <span>{t('Progress could not be saved: browser storage is full or blocked. Export a backup from Settings, then free some space.')}</span>
+          <button className="ghost" onClick={() => open('settings')}>{t('Settings')}</button>
+        </div>
+      )}
+
+      <main id="main" tabIndex={-1}>
+        <Suspense fallback={null}>
+        {typing && !result && (
+          <TypingTest key={active.key} run={active.run} onFinish={onFinish} onRestart={() => play(active.run, active.next)} onExit={back}
+            more={!active.run.academy && active.next ? () => active.next?.()?.text ?? null : undefined}
+            aside={active.run.academy && ((s) => <LessonStage run={active.run} session={s} />)} />
+        )}
+        {typing && result && (
+          <Results
+            run={active.run}
+            session={result.session}
+            outcome={result.outcome}
+            onRetry={() => play(active.run, active.next)}
+            onNext={() => {
+              const n = active.next?.()
+              if (n) play(n, active.next)
+              else back()
+            }}
+            onBack={back}
+            onPractice={(lang) => { const a = active.run.algoId && algoById(active.run.algoId); if (a) play(algoRun(a, lang)) }}
+            onPracticeWord={(word) => playWordDrill(play, word, active.run.lang)}
+          />
+        )}
+        {!typing && route.view === 'today' && <Today play={play} go={go} />}
+        {!typing && route.view === 'library' && <Library shelf={shelf} play={play} go={(s) => (setSettings({ shelf: s }), location.replace(`#/library/${s}`))} />}
+        {!typing && route.view === 'academy' && (
+          <Academy play={play} sub={route.sub} go={(s) => location.replace(`#/academy${s ? `/${s}` : ''}`)} shadowView={route.sub === 'shadow' && <Shadow />} />
+        )}
+        {!typing && route.view === 'progress' && <Stats play={play} />}
+        {!typing && route.view === 'settings' && <Settings />}
+        </Suspense>
+      </main>
+
+      {focusSummary && (
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="focus-title">
+          <div className="modal-card">
+            <h2 id="focus-title">{t('Focus session complete')}</h2>
+            <p>{t('{minutes} minutes, {sessions} sessions, {chars} characters typed.', { minutes: focusSummary.minutes, sessions: focusSummary.sessions, chars: focusSummary.chars.toLocaleString() })}</p>
+            <button className="primary" autoFocus onClick={() => setFocusSummary(null)}>{t('Done')}</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
