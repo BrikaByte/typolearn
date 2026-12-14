@@ -20,12 +20,12 @@ test('fitReach moves the knuckle just close enough, and not at all when in reach
 
 test('a finger outline ends at its fingertip and stays attached to its knuckle', () => {
   const K: Pt = [100, 200], T: Pt = [110, 95]
-  const { outline, nail, u } = digit(K, T, BONES.i.w, BONES.i.L)
+  const { outline, nail, joints } = digit(K, T, BONES.i.w, BONES.i.L)
   assert.match(outline, /^M[\d. -]+C/)
   assert.match(nail, /Z$/)
   const nums = outline.match(/-?\d+\.\d/g)!.map(Number)
   const ys = nums.filter((_, i) => i % 2 === 1)
   assert.ok(Math.abs(Math.min(...ys) - T[1]) < 1.5, 'tip reaches the key')
   assert.ok(Math.max(...ys) > K[1], 'base runs under the palm')
-  assert.ok(Math.abs(Math.hypot(...u) - 1) < 1e-9)
+  assert.equal(joints.split('M').length - 1, 2, 'a line at each of the two finger joints')
 })
