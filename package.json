@@ -1,7 +1,19 @@
 {
   "name": "typolearn",
-  "private": true,
   "version": "0.1.0",
+  "description": "A typing trainer built on real books, code, prompts and shell commands.",
+  "license": "MIT",
+  "author": "Rayen Mnif",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RayenMnif/typolearn.git"
+  },
+  "homepage": "https://github.com/RayenMnif/typolearn#readme",
+  "bugs": "https://github.com/RayenMnif/typolearn/issues",
+  "engines": {
+    "node": ">=22"
+  },
+  "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
