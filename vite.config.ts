@@ -49,4 +49,7 @@ function offline(): Plugin {
   }
 }
 
-export default defineConfig({ plugins: [react(), offline()] })
+export default defineConfig({
+  base: './',
+  plugins: [react(), offline()]
+})
