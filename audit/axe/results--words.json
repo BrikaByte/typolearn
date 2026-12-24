@@ -1,0 +1,14 @@
+[
+ {
+  "id": "role-img-alt",
+  "impact": "serious",
+  "help": "[role=\"img\"] and [role=\"image\"] elements must have alternative text",
+  "count": 1,
+  "targets": [
+   {
+    "t": ".chart-plot",
+    "why": "aria-label attribute does not exist or is empty"
+   }
+  ]
+ }
+]

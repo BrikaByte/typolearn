@@ -1,0 +1,30 @@
+[
+ {
+  "id": "color-contrast",
+  "impact": "serious",
+  "help": "Elements must meet minimum color contrast ratio thresholds",
+  "count": 12,
+  "targets": [
+   {
+    "t": ".achievements > li:nth-child(1) > b",
+    "why": "Element has insufficient color contrast of 4.44 (foreground color: #7d7e7f, background color: #12161f, font size: 12.0pt (16px), font weight: bold). Expected contrast ratio of 4.5:1"
+   },
+   {
+    "t": "li:nth-child(1) > span",
+    "why": "Element has insufficient color contrast of 2.54 (foreground color: #535864, background color: #12161f, font size: 9.8pt (13.12px), font weight: normal). Expected contrast ratio of 4.5:1"
+   },
+   {
+    "t": ".achievements > li:nth-child(2) > b",
+    "why": "Element has insufficient color contrast of 4.44 (foreground color: #7d7e7f, background color: #12161f, font size: 12.0pt (16px), font weight: bold). Expected contrast ratio of 4.5:1"
+   },
+   {
+    "t": "li:nth-child(2) > span",
+    "why": "Element has insufficient color contrast of 2.54 (foreground color: #535864, background color: #12161f, font size: 9.8pt (13.12px), font weight: normal). Expected contrast ratio of 4.5:1"
+   },
+   {
+    "t": ".achievements > li:nth-child(3) > b",
+    "why": "Element has insufficient color contrast of 4.44 (foreground color: #7d7e7f, background color: #12161f, font size: 12.0pt (16px), font weight: bold). Expected contrast ratio of 4.5:1"
+   }
+  ]
+ }
+]

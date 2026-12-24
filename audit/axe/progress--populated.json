@@ -1,0 +1,50 @@
+[
+ {
+  "id": "color-contrast",
+  "impact": "serious",
+  "help": "Elements must meet minimum color contrast ratio thresholds",
+  "count": 52,
+  "targets": [
+   {
+    "t": "li[title=\"Not earned yet\"]:nth-child(3) > b",
+    "why": "Element has insufficient color contrast of 4.44 (foreground color: #7d7e7f, background color: #12161f, font size: 12.0pt (16px), font weight: bold). Expected contrast ratio of 4.5:1"
+   },
+   {
+    "t": "li[title=\"Not earned yet\"]:nth-child(3) > span",
+    "why": "Element has insufficient color contrast of 2.54 (foreground color: #535864, background color: #12161f, font size: 9.8pt (13.12px), font weight: normal). Expected contrast ratio of 4.5:1"
+   },
+   {
+    "t": "li[title=\"Not earned yet\"]:nth-child(4) > b",
+    "why": "Element has insufficient color contrast of 4.44 (foreground color: #7d7e7f, background color: #12161f, font size: 12.0pt (16px), font weight: bold). Expected contrast ratio of 4.5:1"
+   },
+   {
+    "t": "li[title=\"Not earned yet\"]:nth-child(4) > span",
+    "why": "Element has insufficient color contrast of 2.54 (foreground color: #535864, background color: #12161f, font size: 9.8pt (13.12px), font weight: normal). Expected contrast ratio of 4.5:1"
+   },
+   {
+    "t": "li[title=\"Not earned yet\"]:nth-child(5) > b",
+    "why": "Element has insufficient color contrast of 4.44 (foreground color: #7d7e7f, background color: #12161f, font size: 12.0pt (16px), font weight: bold). Expected contrast ratio of 4.5:1"
+   }
+  ]
+ },
+ {
+  "id": "role-img-alt",
+  "impact": "serious",
+  "help": "[role=\"img\"] and [role=\"image\"] elements must have alternative text",
+  "count": 3,
+  "targets": [
+   {
+    "t": "figure:nth-child(6) > .chart-plot[role=\"img\"][aria-roledescription=\"chart\"]",
+    "why": "aria-label attribute does not exist or is empty"
+   },
+   {
+    "t": "figure:nth-child(7) > .chart-plot[role=\"img\"][aria-roledescription=\"chart\"]",
+    "why": "aria-label attribute does not exist or is empty"
+   },
+   {
+    "t": "figure:nth-child(8) > .chart-plot[role=\"img\"][aria-roledescription=\"chart\"]",
+    "why": "aria-label attribute does not exist or is empty"
+   }
+  ]
+ }
+]

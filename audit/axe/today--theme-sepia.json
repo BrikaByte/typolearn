@@ -1,0 +1,14 @@
+[
+ {
+  "id": "color-contrast",
+  "impact": "serious",
+  "help": "Elements must meet minimum color contrast ratio thresholds",
+  "count": 1,
+  "targets": [
+   {
+    "t": ".lvl-advanced",
+    "why": "Element has insufficient color contrast of 3.88 (foreground color: #8a6a10, background color: #ebe1c8, font size: 9.4pt (12.48px), font weight: normal). Expected contrast ratio of 4.5:1"
+   }
+  ]
+ }
+]

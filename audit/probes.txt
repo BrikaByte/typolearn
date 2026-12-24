@@ -1,0 +1,55 @@
+# Probe transcripts @ 8ff1149, vite preview of the production build, headless Chrome
+
+## final.mjs
+shift phone {"before":320,"after":215}
+shift desktop {"before":264,"after":221}
+touch chrome {"before":{"typing":true,"op":[["top fade-when-typing","0","none"],["test-meta fade-when-typing","0","none"],["test-actions fade-when-typing","0","none"],["keys-hint fade-when-typing","0","none"]]},"afterTapWords":{"typing":false,"op":[["top fade-when-typing","1","auto"],["test-meta fade-when-typing","1","auto"],["test-actions fade-when-typing","1","auto"],["keys-hint fade-when-typing","1","auto"]]},"afterTapBlank":{"typing":false,"op":[["top fade-when-typing","1","auto"],["test-meta fade-when-typing","1","auto"],["test-actions fade-when-typing","1","auto"],["keys-hint fade-when-typing","1","auto"]]}}
+tabs #/library/shell {"scrollLeft":0,"scrollW":702,"clientW":358,"active":[444,600]}
+tabs #/library/custom {"scrollLeft":0,"scrollW":702,"clientW":358,"active":[605,718]}
+tabs #/library/prompts {"scrollLeft":0,"scrollW":702,"clientW":358,"active":[323,439]}
+tabs #/academy/shadow {"scrollLeft":0,"scrollW":606,"clientW":358,"active":[459,622]}
+custom start {"start":[["Start",16,811,78,44]],"nav":[["TodayLibraryAcadem",0,785,390,59]],"y":935}
+shadow phone {"stage":[["kkhk`~1!2@3#4$5%6^",16,665,358,290]],"seq":[["kkhk",32,688,326,51]],"nav":[["TodayLibraryAcadem",0,785,390,59]]}
+targets phone {"skip:38":1,"INPUT:16":2}
+checkbox rows [["punctuation",16,693,107,22],["numbers",142,693,85,22],["capitals",247,693,78,22]]
+src link [["Source",307,871,47,21],["Source",307,1086,47,21]]
+primaries {"#/today":1,"#/library/words":1,"#/library/books":17,"#/library/code":15,"#/library/prompts":22,"#/library/shell":27,"#/library/custom":1,"#/academy":1,"#/academy/drills":1,"#/progress":0,"#/settings":0}
+type sizes+radii {"fs":["10.4px","11.2px","12px","12.48px","12.8px","13.12px","13.3333px","13.6px","14px","14.08px","14.4px","16px","16.6667px","16.8px","19.2px","20px","25.6px","28px"],"rad":["6px","50%","10px","999px","3px","4px","7px"]}
+path padding {"padding":"0px","display":"grid","border":"1px solid rgb(40, 48, 66)"}
+page heights {"d":5317,"p":10257}
+timed complete {"complete":false,"wpm":144,"best":79.5,"text":"Words per minute\n144\nAccuracy\n100%\nRaw wpm\n144\nConsistency\n7%\nBurst\n288\nTime\n5s\nCharacters\n60/0\nMistakes\n0\nLevel\nbeginne"}
+tab-enter {"focused":" Back","hash":"#/today"}
+results order {"children":[["result-head",84],["muted small",338],["row actions",437],["badge",560],["badge",648],["badge",736],["badge",824],["badge",887],["badge",950],["badge",1038],["badge",1126],["badge",1214],["badge",1302],["chart",1402],["word-heat",1638]],"sw":390}
+
+## overflow.mjs
+[
+  'TABLE.t history 519',
+  'THEAD. 519',
+  'TR. 519',
+  'TH. 397',
+  'TH. 483',
+  'TH. 519',
+  'SPAN.sr-only 511',
+  'TBODY. 519'
+]
+caret offset before/after re-wrap 0 262
+wpm at blur / 2 s later 1135 380
+
+## repro2.mjs
+shell filters {"en":{"selects":3,"all":26,"difficulty":["beginner",8,"8 of 26 · 0 done"],"length":["Short",0,"0 of 26 · 0 done"]},"fr":{"selects":3,"all":26,"difficulty":["débutant",0,"0 sur 26 · 0 terminés"],"length":["Court",0,"0 sur 26 · 0 terminés"]}}
+paste {"wpm":21762,"complete":true,"results":"Words per minute\n21762\nAccuracy\n100%\nRaw"}
+radio arrows {"focused":"Midnight","theme":"midnight","tabbable":8}
+truncated record {"bytesBefore":11585,"bytesAfter":1059,"sessionsAfter":0,"warningShown":0}
+first run locale+light {"nav":"fr-FR","lang":"en","theme":"midnight","light":true,"themeColor":"#12161f"}
+theme-color after paper {"bg":"rgb(18, 22, 31)","themeColor":"#12161f"}
+focus modal {"openAfterEscape":1,"focusAfterTab":["BODY","\n    Skip to content",false]}
+past day heading "Thursday, December 24\n\n0 von 10 Min. heute\n\nSchwache Tasten üben\nHeutige Challenge: Literarischer Abschnitt"
+duration field {"was":"60","typedToValue":{"30":"600","45":"600","120":"600"},"stored":600}
+pause effect {"noPause":{"wpm":116,"consistency":77,"series":[120,120,116,117,115,116,106],"slowest":141},"pause10s":{"wpm":116,"consistency":3,"series":[120,120,116,96,77,64,106],"slowest":4}}
+sprint passed {"message":["Time ran out at 55%. Try again, or play it untimed from Today."],"verdict":" Lesson passed. The next one is open.","stars":{"wpm":104.3933884187338,"acc":100,"stars":3,"plays":1,"at":1798067960098}}
+
+## Native confirm() texts (from source)
+src/ui/Stats.tsx:212:confirm(t('Delete this session? Its numbers will be removed from your totals.'
+src/ui/Settings.tsx:37:confirm(t('Replace all progress in this browser with the backup? Export the current data first if you might want it back.'
+src/ui/Settings.tsx:172:confirm(t('Delete all sessions, progress, bookmarks and settings? This cannot be undone.'
+beginner pool contains "sex" true of 147 words

@@ -1,0 +1,30 @@
+[
+ {
+  "id": "color-contrast",
+  "impact": "serious",
+  "help": "Elements must meet minimum color contrast ratio thresholds",
+  "count": 5,
+  "targets": [
+   {
+    "t": "kbd:nth-child(1)",
+    "why": "Element has insufficient color contrast of 3.76 (foreground color: #6d727f, background color: #12161f, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+   },
+   {
+    "t": "kbd:nth-child(2)",
+    "why": "Element has insufficient color contrast of 3.76 (foreground color: #6d727f, background color: #12161f, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+   },
+   {
+    "t": "kbd:nth-child(3)",
+    "why": "Element has insufficient color contrast of 3.76 (foreground color: #6d727f, background color: #12161f, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+   },
+   {
+    "t": "kbd:nth-child(4)",
+    "why": "Element has insufficient color contrast of 3.76 (foreground color: #6d727f, background color: #12161f, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+   },
+   {
+    "t": "kbd:nth-child(5)",
+    "why": "Element has insufficient color contrast of 3.76 (foreground color: #6d727f, background color: #12161f, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+   }
+  ]
+ }
+]
