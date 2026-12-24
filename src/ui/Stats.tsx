@@ -13,7 +13,8 @@ import { Bar } from './Bar.tsx'
 import { LineChart } from './Chart.tsx'
 import { Heatmap } from './Heatmap.tsx'
 import { Icon } from './Icon.tsx'
-import { useT } from './i18n.ts'
+import { Choice } from './Choice.tsx'
+import { cap, locale, useT } from './i18n.ts'
 import { playQuick } from './launch.ts'
 
 const langName = (l: string) => (l.startsWith('code:') ? CODE_LANGS[l.slice(5) as CodeLang] ?? l : LANGUAGES[l]?.name ?? l)
@@ -37,12 +38,14 @@ export function Stats({ play }: { play: Play }) {
   const t = useT()
   const { sessions, settings } = d
   const [cat, setCat] = useState('')
+  const [tab, setTab] = useState('overview')
+  const [allAwards, setAllAwards] = useState(false)
   const [allHistory, setAllHistory] = useState(false)
   const [range, setRange] = useState(60) // sessions shown in the charts; 0 = all
   const today = minutesByDay(sessions).get(dayKey(Date.now())) ?? 0
   const week = weekSessions(sessions)
   const last = sessions.filter((s) => !cat || s.mode === cat).slice(-range || 0)
-  const day = (at: number) => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  const day = (at: number) => new Date(at).toLocaleDateString(locale(), { month: 'short', day: 'numeric' })
   const fmtDate = (i: number) => day(last[i].at)
   const cons = last.filter((s) => s.consistency !== undefined)
 
@@ -57,23 +60,34 @@ export function Stats({ play }: { play: Play }) {
     </section>
   )
 
+  const DAY = 86400000
+  const avg = (xs: SessionRecord[], k: 'wpm' | 'acc') => xs.reduce((n, s) => n + s[k], 0) / xs.length
+  const between = (from: number, to: number) => sessions.filter((s) => (!cat || s.mode === cat) && s.at > Date.now() - from * DAY && s.at <= Date.now() - to * DAY)
+  const thisWeek = between(7, 0)
+  const lastWeek = between(14, 7)
+  // After a week away, show where you left off instead of an empty tile.
+  const main = thisWeek.length ? thisWeek : last.slice(-10)
+  const change = thisWeek.length && lastWeek.length ? Math.round(avg(thisWeek, 'wpm') - avg(lastWeek, 'wpm')) : null
+
   const totalMin = d.totals.ms / 60000
-  const recent = sessions.slice(-10)
-  const recentAvg = recent.reduce((n, s) => n + s.wpm, 0) / recent.length
   const tiles: [string, string][] = [
-    [t('Sessions'), String(d.totals.sessions)],
-    [t('Time typed'), totalMin >= 60 ? `${(totalMin / 60).toFixed(1)} ${t('h')}` : `${Math.round(totalMin)} ${t('min')}`],
-    [t('Avg wpm, last 10'), String(Math.round(recentAvg))],
-    [t('Best wpm'), String(Math.round(d.totals.best))],
     [t('Avg accuracy'), `${Math.round(d.totals.accSum / (d.totals.sessions || 1))}%`],
+    [t('Time typed'), totalMin >= 60 ? `${(totalMin / 60).toFixed(1)} ${t('h')}` : `${Math.round(totalMin)} ${t('min')}`],
     [t('Streak'), t('{n} days', { n: streak(sessions, settings.dailyGoalMinutes) })],
-    [t('Words typed'), d.totals.words.toLocaleString()],
-    [t('Characters'), d.totals.chars.toLocaleString()],
+    [t('Best wpm'), String(Math.round(d.totals.best))],
+  ]
+  const rest: [string, string][] = [
+    [t('Sessions'), d.totals.sessions.toLocaleString(locale())],
+    [t('Avg wpm, last 10'), String(Math.round(avg(sessions.slice(-10), 'wpm')))],
+    [t('Words typed'), d.totals.words.toLocaleString(locale())],
+    [t('Characters'), d.totals.chars.toLocaleString(locale())],
   ]
   const bursts = sessions.map((s) => s.burst).filter((v): v is number => v !== undefined)
-  if (bursts.length) tiles.push([t('Best burst'), String(Math.round(Math.max(...bursts)))])
+  if (bursts.length) rest.push([t('Best burst'), String(Math.round(Math.max(...bursts)))])
   const consistencies = sessions.map((s) => s.consistency).filter((v): v is number => v !== undefined)
-  if (consistencies.length) tiles.push([t('Avg consistency'), `${Math.round(consistencies.reduce((a, b) => a + b, 0) / consistencies.length)}%`])
+  if (consistencies.length) rest.push([t('Avg consistency'), `${Math.round(consistencies.reduce((a, b) => a + b, 0) / consistencies.length)}%`])
+  const awards = [...ACHIEVEMENTS].sort((a, b) => Number(!!d.achievements[b.id]) - Number(!!d.achievements[a.id]))
+  const gotAny = awards.some((a) => d.achievements[a.id])
   const pbs = bestRows(sessions)
   const history = [...sessions].reverse()
   const modes = [...new Set(sessions.map((s) => s.mode))]
@@ -84,64 +98,73 @@ export function Stats({ play }: { play: Play }) {
     [t('passages this week'), week.filter((s) => s.mode === 'book' && s.complete).length, settings.weeklyPassageGoal],
   ]
 
+  const grid = (xs: [string, string][]) => <div className="tiles">{xs.map(([k, v]) => <div key={k} className="tile"><b>{v}</b><span>{k}</span></div>)}</div>
+  const panel = (id: string, label: string, body: React.ReactNode) => tab === id && <div role="tabpanel" aria-label={t(label)}>{body}</div>
+
   return (
     <section aria-labelledby="stats-h" className="stats">
       <header className="page-head"><div><h1 id="stats-h">{t('Progress')}</h1><p className="lead">{t('Speed, accuracy, goals and the keys that slow you down.')}</p></div></header>
-      <div className="tiles">{tiles.map(([k, v]) => <div key={k} className="tile"><b>{v}</b><span>{k}</span></div>)}</div>
+      <Choice tabs className="tabs page-tabs" aria-label={t('Progress sections')} value={tab} onPick={setTab}
+        options={[['overview', t('Overview')], ['keys', t('Keys')], ['bests', t('Bests')], ['achievements', t('Achievements')], ['history', t('History')]] as const} />
+
+      {panel('overview', 'Overview', <>
+      <div className="main-metric">
+        <div className="chart-head">
+          <div>
+            <h2 className="section-h">{thisWeek.length ? t('Average speed, last 7 days') : t('Average speed, last {n} sessions', { n: main.length })}</h2>
+            <p className="metric"><b>{main.length ? Math.round(avg(main, 'wpm')) : '—'}</b> {t('wpm')}
+              {change !== null && <span className={change > 0 ? 'up' : 'muted'}>{change ? t(change > 0 ? '{n} wpm faster than the 7 days before' : '{n} wpm slower than the 7 days before', { n: Math.abs(change) }) : t('The same as the 7 days before')}</span>}
+            </p>
+          </div>
+          <div className="chart-filters">
+            <Choice className="seg seg-sm" aria-label={t('Category')} value={cat} onPick={setCat} options={['', ...modes].map((m) => [m, m ? t(MODE_LABELS[m as Mode] ?? m) : t('All')] as const)} />
+            <Choice className="seg seg-sm" aria-label={t('Range')} value={range} onPick={setRange} options={[20, 60, 0].map((r) => [r, r ? t('Last {n}', { n: r }) : t('All')] as const)} />
+          </div>
+        </div>
+        <LineChart values={last.map((s) => s.wpm)} label={t('Speed, last {n} sessions', { n: last.length })} unit={` ${t('wpm')}`} min={0} pointLabel={fmtDate} />
+      </div>
+      {grid(tiles)}
+      <details className="more">
+        <summary>{t('All totals')}</summary>
+        {grid(rest)}
+      </details>
 
       <h2 className="section-h">{t('Goals')}</h2>
       <div className="goals">
-        <Bar label={t('Today: {done} of {goal} min', { done: Math.round(today), goal: settings.dailyGoalMinutes })} value={today} goal={settings.dailyGoalMinutes} />
-        {weekly.filter(([, , g]) => g > 0).map(([l, v, g]) => <Bar key={l} label={`${v} ${t('of')} ${g} ${l}`} value={v} goal={g} />)}
+        <Bar label={t('Minutes today')} value={today} goal={settings.dailyGoalMinutes} />
+        {weekly.filter(([, , g]) => g > 0).map(([l, v, g]) => <Bar key={l} label={cap(l)} value={v} goal={g} />)}
         {challenges(sessions).map((c) => <Bar key={c.id} label={`${t(c.period)}: ${t(c.text)}`} value={c.value} goal={c.goal} />)}
       </div>
 
-      <div className="chart-head">
-        <h2 className="section-h">{t('Speed and accuracy')}</h2>
-        <div className="seg seg-sm" role="radiogroup" aria-label={t('Category')}>
-          {['', ...modes].map((m) => (
-            <button key={m} role="radio" aria-checked={cat === m} className={cat === m ? 'on' : ''} onClick={() => setCat(m)}>{m ? t(MODE_LABELS[m as Mode] ?? m) : t('All')}</button>
-          ))}
-        </div>
-        <div className="seg seg-sm" role="radiogroup" aria-label={t('Range')}>
-          {[20, 60, 0].map((r) => (
-            <button key={r} role="radio" aria-checked={range === r} className={range === r ? 'on' : ''} onClick={() => setRange(r)}>{r ? t('Last {n}', { n: r }) : t('All')}</button>
-          ))}
-        </div>
-      </div>
-      <LineChart values={last.map((s) => s.wpm)} label={t('Speed, last {n} sessions', { n: last.length })} unit={` ${t('wpm')}`} min={0} pointLabel={fmtDate} />
+      <h2 className="section-h">{t('Accuracy and consistency')}</h2>
       <LineChart values={last.map((s) => s.acc)} label={t('Accuracy, last {n} sessions', { n: last.length })} unit="%" max={100} color="var(--ok)" pointLabel={fmtDate} />
       {cons.length > 0 && <LineChart values={cons.map((s) => s.consistency!)} label={t('Consistency, last {n} sessions', { n: cons.length })} unit="%" max={100} color="var(--f)" pointLabel={(i) => day(cons[i].at)} />}
-
-      <h2 className="section-h">{t('Keyboard heatmap')}</h2>
-      <p className="muted small">{t('Each key shows how often you miss it. Click a key for details and a drill built around it.')}</p>
-      <Heatmap play={play} />
 
       <div className="two-col">
         <div>
           <h2 className="section-h">{t('Levels')}</h2>
-          <table className="t">
-            <thead><tr><th scope="col"></th><th scope="col">{t('Level')}</th><th scope="col">{t('Since')}</th><th scope="col">{t('Changes')}</th></tr></thead>
+          <div className="table-scroll" tabIndex={0} role="region" aria-label={t('Levels')}><table className="t">
+            <thead><tr><th scope="col">{t('Category')}</th><th scope="col">{t('Level')}</th><th scope="col">{t('Since')}</th><th scope="col">{t('Changes')}</th></tr></thead>
             <tbody>
               {LEVEL_CATEGORIES.map((c) => {
                 const l = d.levels[c]
                 return (
                   <tr key={c}>
                     <th scope="row">{t(MODE_LABELS[c])}</th>
-                    <td className={`lvl lvl-${l?.level ?? 'beginner'}`}>{t(l?.level ?? 'beginner')}</td>
-                    <td>{l?.changedAt ? new Date(l.changedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—'}</td>
+                    <td className={`lvl lvl-${l?.level ?? 'beginner'}`}>{cap(t(l?.level ?? 'beginner'))}</td>
+                    <td>{l?.changedAt ? new Date(l.changedAt).toLocaleDateString(locale(), { month: 'short', day: 'numeric' }) : '—'}</td>
                     <td title={t('automatic / set by you')}>{l ? `${l.history.filter((h) => h.auto).length} / ${l.history.filter((h) => !h.auto).length}` : '—'}</td>
                   </tr>
                 )
               })}
             </tbody>
-          </table>
+          </table></div>
           <p className="muted small">{settings.adaptive ? t('Adaptive difficulty is on.') : t('Adaptive difficulty is off; levels change only when you pick one.')}</p>
         </div>
         <div>
           <h2 className="section-h">{t('Challenge of the day')} <small className="muted">{t('{n} completed', { n: dailyDone })} · {t('{n}-day streak', { n: dailyStreak(d.daily, dayKey(Date.now())) })}</small></h2>
-          <table className="t">
-            <thead><tr><th scope="col"></th><th scope="col">{t('Done')}</th><th scope="col">{t('Best wpm')}</th><th scope="col">{t('Best acc')}</th></tr></thead>
+          <div className="table-scroll" tabIndex={0} role="region" aria-label={t('Challenge of the day')}><table className="t">
+            <thead><tr><th scope="col">{t('Category')}</th><th scope="col">{t('Done')}</th><th scope="col">{t('Best wpm')}</th><th scope="col">{t('Best acc')}</th></tr></thead>
             <tbody>
               {SLOTS.map(({ id, label }) => {
                 const rs = dailyDays.map((k) => d.daily[k][id]).filter(Boolean)
@@ -154,7 +177,7 @@ export function Stats({ play }: { play: Play }) {
                 )
               })}
             </tbody>
-          </table>
+          </table></div>
         </div>
       </div>
 
@@ -163,9 +186,19 @@ export function Stats({ play }: { play: Play }) {
         <Table title={t('By mode')} rows={groupRows(sessions, (s) => s.mode)} name={(k) => t(MODE_LABELS[k as Mode] ?? k)} />
       </div>
 
+      </>)}
+
+      {panel('keys', 'Keys', <>
+      <h2 className="section-h">{t('Keyboard heatmap')}</h2>
+      <p className="muted small">{t('Each key shows how often you miss it. Click a key for details and a drill built around it.')}</p>
+      <Heatmap play={play} />
+
+      </>)}
+
+      {panel('bests', 'Bests', <>
       <h2 className="section-h">{t('Personal bests')} <small className="muted">{t('{n} categories', { n: pbs.length })}</small></h2>
       {pbs.length ? (
-        <table className="t">
+        <div className="table-scroll" tabIndex={0} role="region" aria-label={t('Personal bests')}><table className="t">
           <thead><tr><th scope="col">{t('Mode')}</th><th scope="col">{t('Language')}</th><th scope="col">{t('Best wpm')}</th><th scope="col">{t('Accuracy')}</th><th scope="col">{t('Set')}</th><th scope="col">{t('PBs')}</th></tr></thead>
           <tbody>
             {pbs.map((p) => (
@@ -174,12 +207,12 @@ export function Stats({ play }: { play: Play }) {
                 <td>{langName(p.lang)}</td>
                 <td>{Math.round(p.wpm)}</td>
                 <td>{Math.round(p.acc)}%</td>
-                <td>{new Date(p.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</td>
+                <td>{new Date(p.at).toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: 'numeric' })}</td>
                 <td>{p.improvements}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       ) : <p className="muted small">{t('Finish a session and your best result per mode and language shows up here.')}</p>}
 
       <div className="two-col">
@@ -195,14 +228,32 @@ export function Stats({ play }: { play: Play }) {
         </div>
       </div>
 
+      </>)}
+
+      {panel('achievements', 'Achievements', <>
+      <h2 className="section-h">{t('Achievements')} <small className="muted">{Object.keys(d.achievements).length}/{ACHIEVEMENTS.length}</small></h2>
+      <ul className="achievements">
+        {(allAwards || !gotAny ? awards : awards.filter((a) => d.achievements[a.id])).map((a) => {
+          const at = d.achievements[a.id]
+          return (
+            <li key={a.id} className={at ? 'got' : ''} title={at ? t('Earned {date}', { date: new Date(at).toLocaleDateString(locale()) }) : t('Not earned yet')}>
+              <b><Icon name="star" size={14} filled={!!at} /> {t(a.title)}</b><span>{t(a.detail)}</span>
+            </li>
+          )
+        })}
+      </ul>
+      {!allAwards && gotAny && awards.some((a) => !d.achievements[a.id]) && <button onClick={() => setAllAwards(true)}>{t('Show all {n}', { n: awards.length })}</button>}
+      </>)}
+
+      {panel('history', 'History', <>
       <h2 className="section-h">{t('History')} <small className="muted">{t('{n} sessions saved', { n: sessions.length })}</small></h2>
-      <div className="history-wrap">
+      <div className="table-scroll" tabIndex={0} role="region" aria-label={t('History')}>
         <table className="t history">
           <thead><tr><th scope="col">{t('When')}</th><th scope="col">{t('Mode')}</th><th scope="col">{t('Language')}</th><th scope="col">{t('WPM')}</th><th scope="col">{t('Accuracy')}</th><th scope="col">{t('Time')}</th><th scope="col">{t('Characters')}</th><th scope="col"><span className="sr-only">{t('Delete')}</span></th></tr></thead>
           <tbody>
             {(allHistory ? history : history.slice(0, 20)).map((s, i) => (
               <tr key={`${s.at}-${i}`}>
-                <td>{new Date(s.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+                <td>{new Date(s.at).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
                 <td>{t(MODE_LABELS[s.mode] ?? s.mode)}</td>
                 <td>{langName(s.lang)}</td>
                 <td>{Math.round(s.wpm)}</td>
@@ -217,17 +268,7 @@ export function Stats({ play }: { play: Play }) {
       </div>
       {!allHistory && history.length > 20 && <button onClick={() => setAllHistory(true)}>{t('Show all {n}', { n: history.length })}</button>}
 
-      <h2 className="section-h">{t('Achievements')} <small className="muted">{Object.keys(d.achievements).length}/{ACHIEVEMENTS.length}</small></h2>
-      <ul className="achievements">
-        {ACHIEVEMENTS.map((a) => {
-          const at = d.achievements[a.id]
-          return (
-            <li key={a.id} className={at ? 'got' : ''} title={at ? t('Earned {date}', { date: new Date(at).toLocaleDateString() }) : t('Not earned yet')}>
-              <b><Icon name="star" size={14} filled={!!at} /> {t(a.title)}</b><span>{t(a.detail)}</span>
-            </li>
-          )
-        })}
-      </ul>
+      </>)}
     </section>
   )
 }
@@ -237,14 +278,14 @@ function Table({ title, rows, name }: { title: string; rows: ReturnType<typeof g
   return (
     <div>
       <h2 className="section-h">{title}</h2>
-      <table className="t">
-        <thead><tr><th scope="col"></th><th scope="col">{t('Sessions')}</th><th scope="col">{t('Avg wpm')}</th><th scope="col">{t('Best')}</th><th scope="col">{t('Acc')}</th><th scope="col">{t('Min')}</th></tr></thead>
+      <div className="table-scroll" tabIndex={0} role="region" aria-label={title}><table className="t">
+        <thead><tr><th scope="col">{title}</th><th scope="col">{t('Sessions')}</th><th scope="col">{t('Avg wpm')}</th><th scope="col">{t('Best')}</th><th scope="col">{t('Acc')}</th><th scope="col">{t('Min')}</th></tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.k}><th scope="row">{name(r.k)}</th><td>{r.n}</td><td>{Math.round(r.wpm)}</td><td>{Math.round(r.best)}</td><td>{Math.round(r.acc)}%</td><td>{Math.round(r.min)}</td></tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </div>
   )
 }

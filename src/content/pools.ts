@@ -30,13 +30,15 @@ const cleanWord = (w: string) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, 
 const WORD_BANDS: Record<Difficulty, (n: number) => boolean> = {
   beginner: (n) => n <= 4, intermediate: (n) => n >= 3 && n <= 6, advanced: (n) => n >= 4 && n <= 9, expert: (n) => n >= 5,
 }
+// Fine inside a novel's sentence, odd as a lone word in a drill.
+const EXCLUDED = new Set(['sex'])
 const wordCache = new Map<string, string[]>()
 
 export function wordPool(lang: string, difficulty?: Difficulty): string[] {
   const key = `${lang}|${difficulty ?? ''}`
   const hit = wordCache.get(key)
   if (hit) return hit
-  const all = lang.startsWith('code:') ? [] : [...new Set(pool(lang).map(cleanWord).filter((w) => [...w].length >= 2))]
+  const all = lang.startsWith('code:') ? [] : [...new Set(pool(lang).map(cleanWord).filter((w) => [...w].length >= 2 && !EXCLUDED.has(w)))]
   const banded = difficulty ? all.filter((w) => WORD_BANDS[difficulty]([...w].length)) : all
   const out = banded.length >= 20 ? banded : all // tiny libraries fall back to every word
   wordCache.set(key, out)

@@ -66,4 +66,5 @@ test('streak counts consecutive days meeting the goal', () => {
   assert.equal(streak([day(0, 10), day(1, 12), day(2, 10), day(4, 30)], 10, now), 3)
   assert.equal(streak([day(1, 12), day(2, 10)], 10, now), 2) // today not met yet doesn't break it
   assert.equal(streak([day(1, 5)], 10, now), 0)
+  assert.equal(streak([day(0, 5), day(1, 1)], 0, now), 2) // a goal of 0 must not loop forever
 })

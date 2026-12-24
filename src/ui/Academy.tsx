@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react'
-import { ASSISTS, ASSIST_LABELS, ACADEMY_LANG, keyDrill, lessonsFor, SHADOW_LEVELS, STAGES, type Assist, type Lesson } from '../content/academy.ts'
+import { ASSISTS, ASSIST_LABELS, academyLang, keyDrill, lessonsFor, SHADOW_LEVELS, STAGES, type Assist, type Lesson } from '../content/academy.ts'
 import { FINGERS, FINGER_NAMES, keyFor, LAYOUTS, pickLayout, type Finger } from '../content/keyboards.ts'
 import type { Run } from '../content/runs.ts'
 import type { Session } from '../engine/session.ts'
@@ -10,15 +10,19 @@ import { getData, setSettings, update, useData } from '../stats/store.ts'
 import type { Play } from './App.tsx'
 import { FingerTag, KeyStage, fingerVar } from './Hands.tsx'
 import { Icon, type IconName } from './Icon.tsx'
+import { Choice } from './Choice.tsx'
 import { tt, useT } from './i18n.ts'
-import { favouriteLang } from './launch.ts'
+import { textLang } from './launch.ts'
 import { Practice } from './Practice.tsx'
 
 const show = (c: string) => (c === ' ' ? 'space' : c === '\n' ? 'enter' : c)
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0)
 const ACADEMY_ACHIEVEMENTS = ['home-row', 'ten-finger', 'apprentice', 'speed-builder', 'shadow-champ', 'blind-master']
 
-export const academyLayout = () => pickLayout(getData().settings.layout, favouriteLang())
+const lessonDetail = (t: typeof tt, l: Lesson) => t(l.detail, { ...l.vars, title: t(l.title) })
+
+export const academyLayout = () => pickLayout(getData().settings.layout, textLang())
+export const lessonLang = (layoutId: string) => academyLang(layoutId, textLang())
 export const setAcademy = (p: Partial<AcademyData>) => update((d) => ({ academy: { ...d.academy, ...p } }))
 
 /** In auto progression a lesson opens once the one before it is passed (or it was played before). */
@@ -27,7 +31,7 @@ export const unlocked = (a: AcademyData, lessons: Lesson[], i: number) =>
 
 export function lessonRun(layoutId: string, l: Lesson, assist: Assist): Run {
   return {
-    mode: 'academy', lang: ACADEMY_LANG[layoutId] ?? 'en', title: tt(l.title), subtitle: tt('Academy · stage {n}: {name}', { n: l.stage, name: tt(STAGES[l.stage - 1]) }),
+    mode: 'academy', lang: lessonLang(layoutId), title: tt(l.title), subtitle: tt('Academy · stage {n}: {name}', { n: l.stage, name: tt(STAGES[l.stage - 1]) }),
     text: l.text(), exerciseId: l.id, timeLimit: l.timeLimit,
     academy: { lesson: l.id, assist: l.stage === 6 ? 'blind' : assist, goal: l.goal, layout: layoutId }, // speed stage: assistance removed
   }
@@ -35,7 +39,7 @@ export function lessonRun(layoutId: string, l: Lesson, assist: Assist): Run {
 
 /** Next: auto progression moves on once this lesson is passed; manual repeats it with new text. */
 export function playLesson(play: Play, layoutId: string, id: string) {
-  const lessons = lessonsFor(LAYOUTS[layoutId])
+  const lessons = lessonsFor(LAYOUTS[layoutId], lessonLang(layoutId))
   let i = Math.max(0, lessons.findIndex((l) => l.id === id))
   const make = () => lessonRun(layoutId, lessons[i], currentAssist(getData().academy))
   play(make(), () => {
@@ -51,7 +55,7 @@ export function LessonStage({ run, session }: { run: Run; session: Session }) {
   const a = run.academy!
   const layout = LAYOUTS[a.layout] ?? LAYOUTS.qwerty
   const find = useMemo(() => keyFor(layout), [layout])
-  const lessons = useMemo(() => lessonsFor(layout), [layout])
+  const lessons = useMemo(() => lessonsFor(layout, run.lang), [layout, run.lang])
   const idx = lessons.findIndex((l) => l.id === a.lesson)
   const lesson = lessons[idx]
   const i = session.typed.length
@@ -66,7 +70,6 @@ export function LessonStage({ run, session }: { run: Run; session: Session }) {
   return (
     <div className={`lesson-stage assist-${a.assist}`}>
       <div className="lesson-bar">
-        <span className="muted">{t('Stage {n} · {name}', { n: lesson.stage, name: t(STAGES[lesson.stage - 1]) })}</span>
         <span className="muted">{t('lesson {i} of {n}', { i: idx + 1, n: lessons.length })}</span>
         <span className="assist-tag">{t('{level} assistance', { level: t(a.assist) })}</span>
       </div>
@@ -80,7 +83,7 @@ export function LessonStage({ run, session }: { run: Run; session: Session }) {
         </span>
         {!miss && (tgt && (a.assist === 'full' || a.assist === 'partial')
           ? <>{t('Next')} <kbd>{show(next)}</kbd> · <FingerTag finger={tgt.key.finger} shift={tgt.shift} /></>
-          : <span className="muted">{lesson.detail}</span>)}
+          : <span className="muted">{lessonDetail(t, lesson)}</span>)}
       </p>
     </div>
   )
@@ -104,8 +107,8 @@ export function Academy({ play, sub, go, shadowView }: { play: Play; sub: string
   const d = useData()
   const t = useT()
   const a = d.academy
-  const layout = pickLayout(d.settings.layout, favouriteLang())
-  const lessons = useMemo(() => lessonsFor(layout), [layout])
+  const layout = pickLayout(d.settings.layout, textLang())
+  const lessons = useMemo(() => lessonsFor(layout, lessonLang(layout.id)), [layout, d.settings.uiLang])
   const tab = TABS.some((t) => t[0] === sub) ? sub : ''
 
   const passed = lessons.filter((l) => a.lessons[l.id]?.stars).length
@@ -138,11 +141,8 @@ export function Academy({ play, sub, go, shadowView }: { play: Play; sub: string
           <p className="lead">{t('Ten-finger touch typing, learned like an instrument: placement, each finger, each row, then words, sentences and speed.')}</p>
         </div>
       </header>
-      <div className="tabs academy-tabs" role="tablist" aria-label={t('Academy sections')}>
-        {TABS.map(([id, label, icon]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => go(id)}><Icon name={icon} size={16} />{t(label)}</button>
-        ))}
-      </div>
+      <Choice tabs className="tabs academy-tabs" aria-label={t('Academy sections')} value={tab} onPick={go}
+        options={TABS.map(([id, label, icon]) => [id, <><Icon name={icon} size={16} />{t(label)}</>] as const)} />
 
       {tab === '' && (
         <div role="tabpanel" aria-label={t('Lessons')}>
@@ -150,7 +150,7 @@ export function Academy({ play, sub, go, shadowView }: { play: Play; sub: string
             <div>
               <p className="kicker">{t('Lesson {i} of {n}', { i: lessons.indexOf(next) + 1, n: lessons.length })}{passed ? `, ${t('{n} passed', { n: passed })}` : ''}</p>
               <h2>{t(next.title)}</h2>
-              <p className="muted">{next.detail}</p>
+              <p className="muted">{lessonDetail(t, next)}</p>
               <div className="row">
                 <button className="primary big-btn" onClick={() => playLesson(play, layout.id, next.id)}>
                   <Icon name="play" size={16} /> {passed ? t('Continue') : t('Start lesson')}
@@ -161,10 +161,12 @@ export function Academy({ play, sub, go, shadowView }: { play: Play; sub: string
           </div>
 
           <h2 className="section-h">{t('Learning path')}</h2>
-          <ol className="path">
+          <ol className="lesson-path">
             {STAGES.map((name, s) => (
               <li key={name} className="path-stage">
-                <div className="path-head"><b>{s + 1}</b><span>{t(name)}</span></div>
+                <div className="path-head"><b>{s + 1}</b><span>{t(name)}
+                  {lessons.some((l, i) => l.stage === s + 1 && !unlocked(a, lessons, i)) && <small className="muted">{t('Pass the lesson before it to open')}</small>}
+                </span></div>
                 <ol className="notes">
                   {lessons.map((l, i) => ({ l, i })).filter(({ l }) => l.stage === s + 1).map(({ l, i }) => {
                     const best = a.lessons[l.id]
@@ -172,10 +174,10 @@ export function Academy({ play, sub, go, shadowView }: { play: Play; sub: string
                     return (
                       <li key={l.id}>
                         <button className={`note${best?.stars ? ' done' : ''}${l.id === next.id ? ' next' : ''}`} disabled={!open}
-                          onClick={() => playLesson(play, layout.id, l.id)} title={l.detail}
+                          onClick={() => playLesson(play, layout.id, l.id)} title={lessonDetail(t, l)}
                           aria-label={`${t(l.title)}${open ? '' : `, ${t('locked')}`}${best ? `, ${t('best {wpm} wpm {acc}%', { wpm: Math.round(best.wpm), acc: Math.round(best.acc) })}` : ''}`}>
                           <span className="note-title">{open ? null : <Icon name="lock" size={12} />}{t(l.title)}</span>
-                          {best ? <Stars n={best.stars} /> : <span className="note-goal">{l.goal.wpm ? `${l.goal.wpm} ${t('wpm')} · ` : ''}{l.goal.acc}%</span>}
+                          {best ? <Stars n={best.stars} /> : <span className="note-goal">{t('Goal: {goal}', { goal: `${l.goal.wpm ? `${l.goal.wpm} ${t('wpm')}, ` : ''}${l.goal.acc}%` })}</span>}
                         </button>
                       </li>
                     )
@@ -218,7 +220,14 @@ export function Academy({ play, sub, go, shadowView }: { play: Play; sub: string
 
       {tab === 'shadow' && <div role="tabpanel" aria-label={t('Shadow Mode')}>{shadowView}</div>}
 
-      {tab === 'mastery' && (
+      {tab === 'mastery' && !sessions.length && !shadow.length && (
+        <div role="tabpanel" aria-label={t('Finger mastery')} className="empty-state">
+          <p>{t('Type one lesson to see which fingers need work.')}</p>
+          <button className="primary" onClick={() => playLesson(play, layout.id, lessons[0].id)}><Icon name="play" size={16} /> {t('Start lesson {n}', { n: 1 })}</button>
+        </div>
+      )}
+
+      {tab === 'mastery' && (sessions.length > 0 || shadow.length > 0) && (
         <div role="tabpanel" aria-label={t('Finger mastery')}>
           <div className="tiles">{tiles.map(([k, v]) => <div key={k} className="tile"><b>{v}</b><span>{k}</span></div>)}</div>
           {gap !== null && (
@@ -234,6 +243,7 @@ export function Academy({ play, sub, go, shadowView }: { play: Play; sub: string
               <p className="muted small">{t('0-100 per finger: accuracy on its keys, weighted toward practice with less help. Reaches 100 after about 300 clean keystrokes without assistance.')}</p>
             </div>
             <div>
+              <div className="table-scroll" tabIndex={0} role="region" aria-label={t('Finger mastery')}>
               <table className="t">
                 <thead><tr><th scope="col">{t('Finger')}</th><th scope="col">{t('Mastery')}</th><th scope="col">{t('With help')}</th><th scope="col">{t('Without')}</th><th scope="col">{t('Shadow')}</th></tr></thead>
                 <tbody>
@@ -252,6 +262,7 @@ export function Academy({ play, sub, go, shadowView }: { play: Play; sub: string
                   })}
                 </tbody>
               </table>
+              </div>
               <h3 className="sub-h">{t('Hardest keys')}</h3>
               {hard.length ? (
                 <>
@@ -259,7 +270,7 @@ export function Academy({ play, sub, go, shadowView }: { play: Play; sub: string
                     {hard.map((w) => { const k = find(w.key); return <li key={w.key} className="chip" title={k ? t(FINGER_NAMES[k.key.finger]) : undefined}><b dir="auto">{show(w.key)}</b> <small>{Math.round(w.rate * 100)}%</small>{k && <i className="dot" style={{ background: `var(--f-${k.key.finger === 'th' ? 't' : k.key.finger[1]})` }} aria-hidden />}</li> })}
                   </ul>
                   <button onClick={() => {
-                    const r = (): Run => ({ mode: 'drill', lang: ACADEMY_LANG[layout.id] ?? 'en', title: tt('Hardest keys'), subtitle: tt('Academy drill'), text: keyDrill(hard.map((w) => w.key), Math.random, 90, []) })
+                    const r = (): Run => ({ mode: 'drill', lang: lessonLang(layout.id), title: tt('Hardest keys'), subtitle: tt('Academy drill'), text: keyDrill(hard.map((w) => w.key), Math.random, 90, []) })
                     play(r(), r)
                   }}><Icon name="drills" size={16} /> {t('Drill these keys')}</button>
                 </>

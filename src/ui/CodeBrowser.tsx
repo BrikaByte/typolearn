@@ -5,7 +5,7 @@ import { CODE_LANGS, DIFFICULTIES, type Algorithm, type CodeLang } from '../cont
 import { useData } from '../stats/store.ts'
 import type { Play } from './App.tsx'
 import { Icon } from './Icon.tsx'
-import { useT } from './i18n.ts'
+import { cap, useT } from './i18n.ts'
 import { playList, playQuick } from './launch.ts'
 import { LevelControl } from './LevelControl.tsx'
 
@@ -38,15 +38,16 @@ export function CodeBrowser({ play }: { play: Play }) {
         <label><span>{t('Topic')}</span>
           <select value={topic} onChange={(e) => setTopic(e.target.value)}>
             <option value="">{t('All')}</option>
-            {[...new Set(ALGORITHMS.map((a) => a.topic))].map((x) => <option key={x}>{x}</option>)}
+            {[...new Set(ALGORITHMS.map((a) => a.topic))].map((x) => <option key={x} value={x}>{t(x)}</option>)}
           </select>
         </label>
         <label><span>{t('Difficulty')}</span>
           <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
             <option value="">{t('All')}</option>
-            {DIFFICULTIES.map((d) => <option key={d} value={d}>{t(d)}</option>)}
+            {DIFFICULTIES.map((d) => <option key={d} value={d}>{cap(t(d))}</option>)}
           </select>
         </label>
+        {(topic || difficulty) && <button className="ghost" onClick={() => { setTopic(''); setDifficulty('') }}>{t('Clear filters')}</button>}
       </div>
 
       <h3 className="section-h">{t('Learning paths')}</h3>
@@ -59,8 +60,8 @@ export function CodeBrowser({ play }: { play: Play }) {
           return (
             <li key={p.id} className="path">
               <div>
-                <h4>{p.title} <small className="muted">{n}/{steps.length}</small></h4>
-                <p className="muted">{p.description}</p>
+                <h4>{t(p.title)} <small className="muted">{n}/{steps.length}</small></h4>
+                <p className="muted">{t(p.description)}</p>
                 <ol className="steps">{steps.map((a) => <li key={a.id} className={done(a.id) ? 'done' : ''}>{a.title}</li>)}</ol>
               </div>
               <button onClick={() => start(steps, next)}>{n === steps.length ? t('Again') : n ? t('Continue') : t('Start')}</button>
@@ -75,9 +76,9 @@ export function CodeBrowser({ play }: { play: Play }) {
         {list.map((a, i) => (
           <li key={a.id} className="card">
             <div className="card-head"><h4>{a.title}</h4>{done(a.id) && <span className="done-tag" title={t('completed in this language')}><Icon name="check" size={14} /><span className="sr-only">{t('completed')}</span></span>}</div>
-            <p className="tags"><span>{a.topic}</span><span className={`lvl lvl-${a.difficulty}`}>{t(a.difficulty)}</span><span>{a.time}</span></p>
+            <p className="tags"><span>{t(a.topic)}</span><span className={`lvl lvl-${a.difficulty}`}>{cap(t(a.difficulty))}</span><span>{a.time}</span></p>
             <p className="muted small">{t('Also in {langs}', { langs: (Object.keys(a.code) as CodeLang[]).filter((l) => l !== lang).map((l) => CODE_LANGS[l]).join(', ') })}</p>
-            <div className="row"><button className="primary" onClick={() => start(list, i)}>{t('Type it')}</button></div>
+            <div className="row"><button onClick={() => start(list, i)}>{t('Type it')}</button></div>
           </li>
         ))}
       </ul>

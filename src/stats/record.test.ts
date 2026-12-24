@@ -16,7 +16,7 @@ Object.defineProperty(globalThis, 'localStorage', {
   },
 })
 
-const { replaceData, getData, getSaveError, update, MAX_CUSTOM_TEXT } = await import('./store.ts')
+const { deleteSession, replaceData, getData, getSaveError, update, MAX_CUSTOM_TEXT } = await import('./store.ts')
 const { recordSession } = await import('./record.ts')
 const { createSession, input } = await import('../engine/session.ts')
 const { graphemes } = await import('../engine/text.ts')
@@ -71,4 +71,103 @@ test('a failed save is reported and a later save clears it', () => {
   storage.setItem = setItem
   update({ focusDone: 2 })
   assert.equal(getSaveError(), null)
+})
+
+test('a timed test that runs out can set the best speed', () => {
+  replaceData({ sessions: [{ ...high[0], mode: 'words', wpm: 20 }] })
+  const text = 'one two three four five six seven eight'
+  const target = graphemes(text)
+  let s = createSession(target)
+  for (let i = 1; i <= 20; i++) s = input(s, target.slice(0, i), i * 100)
+  const out = recordSession({ mode: 'words', lang: 'en', text, title: 'Words', timeLimit: 2 }, s)
+  assert.equal(out?.record.timed, true)
+  assert.equal(out?.personalBest, true)
+  assert.equal(getData().totals.best, out?.record.wpm)
+})
+
+test('a daily challenge that runs out is not beaten and not ranked', () => {
+  replaceData({ sessions: [] })
+  const text = 'one two three four five six seven eight'
+  const target = graphemes(text)
+  let s = createSession(target)
+  for (let i = 1; i <= 20; i++) s = input(s, target.slice(0, i), i * 100)
+  const out = recordSession({ mode: 'book', lang: 'en', text, title: 'Daily', timeLimit: 2, daily: { date: '2026-01-02', slot: 'book' } }, s)
+  assert.equal(out?.record.timed, undefined)
+  assert.equal(getData().daily['2026-01-02']?.book, undefined)
+  assert.equal(getData().totals.best, 0)
+})
+
+test('fields of the wrong type in a stored record fall back to their defaults', () => {
+  replaceData({ sessions: [], levels: 5, daily: 7, settings: { theme: 3, volume: 'loud' }, totals: { best: 'x' } })
+  const d = getData()
+  assert.equal(typeof d.levels, 'object')
+  assert.deepEqual(d.daily, {})
+  assert.equal(typeof d.settings.theme, 'string')
+  assert.equal(d.totals.best, 0)
+})
+
+test('an unreadable record is kept aside before the app starts empty', async () => {
+  const raw = '{"sessions":[{"at":1'
+  mem.set('speedtypo:v1', raw)
+  mem.delete('speedtypo:v1:damaged')
+  const again = await import(`./store.ts?${'damaged'}`) as typeof import('./store.ts')
+  again.update({ focusDone: 2 })
+  assert.equal(mem.get('speedtypo:v1:damaged'), raw)
+  assert.equal(again.getDamaged(), raw)
+  const later = await import(`./store.ts?${'later'}`) as typeof import('./store.ts')
+  assert.equal(later.getDamaged(), raw) // still on offer after a save and a reload
+  mem.set('speedtypo:v1', '{"second')
+  const second = await import(`./store.ts?${'second'}`) as typeof import('./store.ts')
+  assert.equal(second.getDamaged(), `${raw}\n{"second`) // neither copy replaces the other
+  later.deleteDamaged()
+  assert.equal(later.getDamaged(), null)
+  assert.equal(mem.has('speedtypo:v1:damaged'), false)
+  assert.ok(JSON.parse(mem.get('speedtypo:v1')!)) // nor is it found again at the next start
+})
+
+test('entries a page could not read are dropped or filled, and the good ones stay', () => {
+  replaceData({
+    sessions: [high[0], {}, { at: 5, wpm: 'x' }],
+    profiles: { en: { sessions: 3, chars: { a: [2, 1], b: null } }, fr: null },
+    levels: { book: null, code: { level: 'zz' }, words: { level: 'advanced' } },
+    daily: { '2026-01-02': null, '2026-01-03': { book: {}, code: { wpm: 40 } } },
+    keyDays: { '2026-01-02': null, '2026-01-03': { en: { a: [1, 0] } } },
+    bookmarks: [null, 'x'],
+    academy: { lessons: { a: null, b: { wpm: 9 } }, shadow: [null] },
+  })
+  const d = getData()
+  assert.deepEqual(d.sessions.map((s) => [s.at, s.wpm]), [[high[0].at, 999], [5, 0]])
+  assert.deepEqual(d.profiles.en, { chars: { a: [2, 1] }, bigrams: {}, words: {}, cats: {}, sessions: 3 })
+  assert.deepEqual(d.levels, { words: { level: 'advanced', changedAt: 0, history: [] } })
+  assert.deepEqual(d.daily, { '2026-01-03': { code: { wpm: 40, acc: 0, at: 0, timed: false } } })
+  assert.deepEqual(d.keyDays, { '2026-01-03': { en: { a: [1, 0] } } })
+  assert.deepEqual(d.bookmarks, ['x'])
+  assert.deepEqual([Object.keys(d.academy.lessons), d.academy.shadow], [['b'], []])
+})
+
+test('the fastest run of a library text is kept for the second caret, and goes with its session', () => {
+  replaceData({ sessions: [] })
+  const book = { ...run(), book: { id: 'b', start: 0, end: 23, total: 23 } }
+  const at = () => getData().ghosts['b:0-23']
+  recordSession(book, typed(book.text, 100))
+  const first = at()
+  recordSession(book, typed(book.text, 200)) // slower
+  assert.equal(at(), first)
+  recordSession(book, typed(book.text, 50))
+  assert.ok(at().wpm > first.wpm && at().pace.length === 4)
+  deleteSession(getData().sessions.at(-1)!)
+  assert.equal(at(), undefined)
+  recordSession(run(), typed(book.text, 100))
+  assert.deepEqual(getData().ghosts, {})
+})
+
+test('a timed run that went on past its passage is not kept as a race on that passage', () => {
+  replaceData({ sessions: [] })
+  recordSession({ ...run(), book: { id: 'b', start: 0, end: 23, total: 500 } }, typed(`${run().text} and then more text`, 100))
+  assert.deepEqual(getData().ghosts, {})
+})
+
+test('a drill reports the weak keys it went better on', () => {
+  replaceData({ sessions: [], profiles: { en: { chars: { e: [50, 10], a: [50, 0] }, bigrams: {}, cats: {}, words: {}, sessions: 1 } } as never })
+  assert.deepEqual(recordSession({ ...run(), mode: 'drill' as never }, typed('eee aaa eee aaa', 100))!.fixed, [{ key: 'e', before: 80, after: 100 }])
 })

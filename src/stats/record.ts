@@ -1,15 +1,18 @@
 // Turns a finished typing session into stored stats, progress, profile updates and achievements.
-import { burst, consistency, stats, type Session } from '../engine/session.ts'
+import { burst, consistency, pace, stats, type Session } from '../engine/session.ts'
+import { graphemes } from '../engine/text.ts'
 import { KEYWORDS } from '../content/code.ts'
-import type { Run } from '../content/runs.ts'
+import { textKey, type Run } from '../content/runs.ts'
 import type { Difficulty } from '../content/types.ts'
 import { mergeProfile, sessionProfile, type Counts } from './analysis.ts'
 import { dayKey, newAchievements } from './goals.ts'
 import { adapt, isLevelCategory, withLevel, type LevelCategory } from './levels.ts'
 import { fingerCounts, recordLesson, type AcademyOutcome, type ShadowResult } from './academy.ts'
-import { getData, update, addTotals, type Data, type SessionRecord } from './store.ts'
+import { getData, isRanked, update, addTotals, type Data, type SessionRecord } from './store.ts'
 
 const MAX_SESSIONS = 5000 // shortcut: oldest sessions drop off; move to IndexedDB if users need full history
+
+const MAX_GHOSTS = 40 // the least recently beaten drop off
 
 const KEY_DAYS = 60 // days of per-key history kept for heatmap trends
 
@@ -22,6 +25,8 @@ export interface Outcome {
   academy?: AcademyOutcome
   /** this session beat the previous best for its mode and language */
   pb?: { prev: number; wpm: number }
+  /** weak keys a drill went better on: accuracy before it, and in it */
+  fixed: { key: string; before: number; after: number }[]
 }
 
 /** Profiles are kept per language and per practice category, so the heatmap can filter by either. */
@@ -32,6 +37,15 @@ const addCounts = (a: Counts = {}, b: Counts): Counts => {
   for (const [k, [n, e]] of Object.entries(b)) out[k] = [(out[k]?.[0] ?? 0) + n, (out[k]?.[1] ?? 0) + e]
   return out
 }
+
+const accuracy = ([n, e]: [number, number]) => Math.round((1 - e / n) * 100)
+
+/** Keys that were under 95% and came out better, worst first. A handful of presses proves nothing, so rare keys are left out. */
+const fixedKeys = (before: Counts = {}, now: Counts) => Object.entries(now)
+  .filter(([k, [n]]) => k.trim() && n >= 5 && before[k]?.[0] >= 10)
+  .map(([key, c]) => ({ key, before: accuracy(before[key]), after: accuracy(c) }))
+  .filter((k) => k.before < 95 && k.after > k.before)
+  .sort((a, b) => a.before - b.before).slice(0, 3)
 
 export function setCategoryLevel(cat: LevelCategory, level: Difficulty) {
   update((d) => ({ levels: { ...d.levels, [cat]: withLevel(d.levels[cat], level, false) } }))
@@ -45,6 +59,8 @@ export function recordSession(run: Run, s: Session): Outcome | null {
     at: Date.now(), mode: run.mode, lang: run.lang, contentId: run.book?.id ?? run.algoId ?? run.exerciseId, difficulty: run.difficulty,
     wpm: st.wpm, raw: st.raw, acc: st.accuracy, chars: s.typed.length, words: st.words, ms: st.elapsedMs, complete,
     burst: burst(s), consistency: consistency(s),
+    // A run only ends early when its time runs out; a daily challenge that does so was not beaten, so it does not rank.
+    ...(!complete && !run.daily && { timed: true as const }),
     ...(run.academy && { assist: run.academy.assist }),
   }
   const d = getData()
@@ -92,6 +108,12 @@ export function recordSession(run: Run, s: Session): Outcome | null {
     patch.bookProgress = { ...d.bookProgress, [run.book.id]: done ? 0 : run.book.end }
     if (done && !d.completedBooks.includes(run.book.id)) patch.completedBooks = [...d.completedBooks, run.book.id]
   }
+  // A timed run can go on into the next passages; its pace then belongs to no single text.
+  const text = complete && s.target.length === graphemes(run.text).length && textKey(run)
+  if (text && !(d.ghosts[text]?.wpm >= record.wpm)) {
+    const { [text]: _, ...rest } = d.ghosts
+    patch.ghosts = Object.fromEntries([...Object.entries(rest).slice(1 - MAX_GHOSTS), [text, { at: record.at, wpm: record.wpm, pace: pace(s) }]])
+  }
   if (run.algoId && run.code && complete) {
     const key = `${run.algoId}:${run.code}`
     if (!d.completedAlgos.includes(key)) patch.completedAlgos = [...d.completedAlgos, key]
@@ -100,9 +122,9 @@ export function recordSession(run: Run, s: Session): Outcome | null {
   const earned = newAchievements(getData())
   if (earned.length) update((x) => ({ achievements: { ...x.achievements, ...Object.fromEntries(earned.map((id) => [id, Date.now()])) } }))
   return {
-    record, personalBest: complete && prevBest > 0 && record.wpm > prevBest,
-    ...(complete && record.wpm > prevBest && { pb: { prev: prevBest, wpm: record.wpm } }),
-    earned, level, dailyBest, academy,
+    record, personalBest: isRanked(record) && prevBest > 0 && record.wpm > prevBest,
+    ...(isRanked(record) && record.wpm > prevBest && { pb: { prev: prevBest, wpm: record.wpm } }),
+    earned, level, dailyBest, academy, fixed: run.mode === 'drill' ? fixedKeys(d.profiles[run.lang]?.chars, profile.chars) : [],
   }
 }
 

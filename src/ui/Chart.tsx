@@ -64,8 +64,7 @@ export function LineChart({ values, label, unit, pointLabel, min, max, color = '
   const tipAlign = tipX < 90 ? 'start' : tipX > w - 90 ? 'end' : 'mid'
 
   return (
-    <figure className="chart" style={{ '--c': color } as React.CSSProperties}
-      aria-label={`${label}: ${n} ${n === 1 ? 'point' : 'points'}, latest ${fmt(values[n - 1])}, best ${fmt(Math.max(...values))}, average ${fmt(avg)}`}>
+    <figure className="chart" style={{ '--c': color } as React.CSSProperties} aria-label={label}>
       <figcaption>
         <span>{label}</span>
         <span className="chart-legend">
@@ -74,7 +73,7 @@ export function LineChart({ values, label, unit, pointLabel, min, max, color = '
         </span>
       </figcaption>
       <div ref={box} className="chart-plot" tabIndex={0} role="img" aria-roledescription="chart"
-        aria-label={hv === null ? undefined : `${fmt(values[hv])} ${pointLabel?.(hv) ?? ''}`}
+        aria-label={hv === null ? t('{label}: {last}, from {min} to {max}', { label, last: fmt(values[n - 1]), min: fmt(Math.min(...values)), max: fmt(Math.max(...values)) }) : `${fmt(values[hv])} ${pointLabel?.(hv) ?? ''}`}
         onPointerMove={(e) => pick(e.clientX, e.currentTarget)} onPointerDown={(e) => pick(e.clientX, e.currentTarget)}
         onPointerLeave={() => setHover(null)} onBlur={() => setHover(null)}
         onKeyDown={(e) => {
@@ -96,7 +95,7 @@ export function LineChart({ values, label, unit, pointLabel, min, max, color = '
               <text x={PAD.l - 8} y={y(v) + 4} textAnchor="end">{v}{pct ? '%' : ''}</text>
             </g>
           ))}
-          {!pct && unit.trim() && <text className="xlab" x={PAD.l - 8} y={8} textAnchor="end">{unit.trim()}</text>}
+          {!pct && unit.trim() && <text className="xlab" x={0} y={8}>{unit.trim()}</text>}
           {pointLabel && <>
             <text className="xlab" x={x(0)} y={H - 4} textAnchor={n === 1 ? 'middle' : 'start'}>{pointLabel(0)}</text>
             {n > 1 && <text className="xlab" x={x(n - 1)} y={H - 4} textAnchor="end">{pointLabel(n - 1)}</text>}

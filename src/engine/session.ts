@@ -4,6 +4,7 @@
 // dead keys, IME and Arabic keyboards all work through the browser's own editing.
 import { matches } from './text.ts'
 
+/** `t` is typing time: the clock with pauses taken out, so a pause never looks like slow typing. */
 export interface Keystroke { t: number; i: number; ok: boolean; typed: string }
 
 export interface Session {
@@ -27,7 +28,7 @@ export function input(s: Session, typedIn: string[], now: number): Session {
   let p = 0
   while (p < s.typed.length && p < typed.length && s.typed[p] === typed[p]) p++
   const log = s.log.slice()
-  for (let i = p; i < typed.length; i++) log.push({ t: now, i, ok: matches(s.target[i], typed[i]), typed: typed[i] })
+  for (let i = p; i < typed.length; i++) log.push({ t: now - s.pausedMs, i, ok: matches(s.target[i], typed[i]), typed: typed[i] })
   const startedAt = s.startedAt ?? (typed.length ? now : null)
   // Ends on the last grapheme only if it is right, so a final typo can still be fixed.
   const done = typed.length === s.target.length && matches(s.target[typed.length - 1], typed[typed.length - 1])
@@ -73,9 +74,9 @@ export function stats(s: Session, now: number): Stats {
 /** Characters accepted per second (errors included: raw speed). */
 function rawPerSecond(s: Session): number[] {
   if (!s.log.length || s.startedAt === null) return []
-  const span = Math.max(1, Math.ceil(elapsed(s, s.endedAt ?? s.log[s.log.length - 1].t) / 1000))
+  const span = Math.max(1, Math.ceil(elapsed(s, s.endedAt ?? s.log[s.log.length - 1].t + s.pausedMs) / 1000))
   const counts = new Array<number>(span).fill(0)
-  for (const k of s.log) counts[Math.min(span - 1, Math.max(0, Math.floor((k.t - s.startedAt - s.pausedMs) / 1000)))]++
+  for (const k of s.log) counts[Math.min(span - 1, Math.max(0, Math.floor((k.t - s.startedAt) / 1000)))]++
   return counts
 }
 
@@ -138,13 +139,29 @@ export function wordSpeeds(s: Session): WordSpeed[] {
   })
 }
 
+const PACE_STEP = 5
+
+/** Typing time in ms at which every 5th character was first reached: enough to replay a run as a second caret. */
+export function pace(s: Session): number[] {
+  const out: number[] = []
+  for (const k of s.log) if (k.i + 1 === (out.length + 1) * PACE_STEP) out.push(Math.round(k.t - s.startedAt!))
+  return out
+}
+
+/** How many characters a run with this pace had typed after `ms`. */
+export function paceAt(p: number[], ms: number): number {
+  let n = 0
+  while (n < p.length && p[n] <= ms) n++
+  const from = n ? p[n - 1] : 0
+  return n * PACE_STEP + (n < p.length ? Math.floor(((ms - from) / (p[n] - from)) * PACE_STEP) : 0)
+}
+
 /** WPM per second of typing, for the result chart. */
 export function wpmSeries(s: Session): number[] {
   if (s.startedAt === null || !s.log.length) return []
-  const end = s.endedAt ?? s.log[s.log.length - 1].t
+  const end = s.endedAt ?? s.log[s.log.length - 1].t + s.pausedMs
   const secs = Math.max(1, Math.ceil((end - s.startedAt - s.pausedMs) / 1000))
   const okPerSec = new Array(secs).fill(0)
-  // Pauses shift times; clamp so a paused session still produces a sane series.
   for (const k of s.log) if (k.ok) okPerSec[Math.min(secs - 1, Math.max(0, Math.floor((k.t - s.startedAt) / 1000)))]++
   let cum = 0
   return okPerSec.map((n, i) => ((cum += n) / 5) / ((i + 1) / 60))

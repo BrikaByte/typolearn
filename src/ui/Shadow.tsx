@@ -10,12 +10,13 @@ import { sessionProfile } from '../stats/analysis.ts'
 import { recordShadow } from '../stats/record.ts'
 import { useData } from '../stats/store.ts'
 import { ACHIEVEMENTS } from '../stats/goals.ts'
-import { academyLayout, setAcademy } from './Academy.tsx'
+import { lessonLang, academyLayout, setAcademy } from './Academy.tsx'
 import { FingerTag, KeyStage } from './Hands.tsx'
 import { Icon } from './Icon.tsx'
-import { useT } from './i18n.ts'
+import { Choice } from './Choice.tsx'
+import { cap, useT } from './i18n.ts'
 
-type Phase = 'watch' | 'memorize' | 'reproduce' | 'evaluate'
+type Phase = 'idle' | 'watch' | 'memorize' | 'reproduce' | 'evaluate'
 const STEP_MS = 520 // one note per beat while watching
 const show = (c: string) => (c === ' ' ? '␣' : c)
 
@@ -26,9 +27,9 @@ export function Shadow() {
   const layout = academyLayout()
   const find = useMemo(() => keyFor(layout), [layout])
   const [streak, setStreak] = useState(0)
-  const [seq, setSeq] = useState(() => shadowSequence(layout, a.shadowLevel, 0))
+  const [seq, setSeq] = useState(() => shadowSequence(layout, a.shadowLevel, 0, Math.random, lessonLang(layout.id)))
   const target = useMemo(() => graphemes(seq), [seq])
-  const [phase, setPhase] = useState<Phase>('watch')
+  const [phase, setPhase] = useState<Phase>('idle')
   const [step, setStep] = useState(-1) // note being played while watching
   const [left, setLeft] = useState(a.memorize)
   const [session, setSession] = useState<Session>(() => createSession(target))
@@ -36,6 +37,7 @@ export function Shadow() {
   const [hint, setHint] = useState<number | null>(null)
   const [earned, setEarned] = useState<string[]>([])
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
   const dir = direction(seq)
 
   // Watch: play the sequence one key per beat, then move on to memorizing.
@@ -63,7 +65,7 @@ export function Shadow() {
     if (inputRef.current) inputRef.current.value = ''
     setPhase('reproduce')
   }
-  const fresh = (level = a.shadowLevel, s = streak) => { setSeq(shadowSequence(layout, level, s)); setStep(-1); setPhase('watch') }
+  const fresh = (level = a.shadowLevel, s = streak) => { setSeq(shadowSequence(layout, level, s, Math.random, lessonLang(layout.id))); setStep(-1); setPhase('watch') }
   useEffect(() => { setSession(createSession(target)) }, [target])
 
   const done = (s: Session) => {
@@ -103,12 +105,8 @@ export function Shadow() {
         <span className="muted">{t('Streak {n}', { n: streak })}</span>
       </div>
       <div className="shadow-controls">
-        <div className="seg seg-sm" role="radiogroup" aria-label={t('Level')}>
-          {SHADOW_LEVELS.map((name, i) => (
-            <button key={name} role="radio" aria-checked={a.shadowLevel === i + 1} className={a.shadowLevel === i + 1 ? 'on' : ''}
-              onClick={() => { setAcademy({ shadowLevel: i + 1 }); setStreak(0); fresh(i + 1, 0) }}>{i + 1}. {t(name)}</button>
-          ))}
-        </div>
+        <Choice className="seg seg-sm" aria-label={t('Level')} value={a.shadowLevel} options={SHADOW_LEVELS.map((name, i) => [i + 1, <>{i + 1}. {cap(t(name))}</>] as const)}
+          onPick={(level) => { setAcademy({ shadowLevel: level }); setStreak(0); setSeq(shadowSequence(layout, level, 0, Math.random, lessonLang(layout.id))); setPhase('idle') }} />
         <label className="setting-inline"><span>{t('Memorize for')}</span>
           <select value={a.memorize} onChange={(e) => setAcademy({ memorize: Number(e.target.value) })}>
             {[3, 5, 8, 12, 20].map((s) => <option key={s} value={s}>{t('{n} s', { n: s })}</option>)}
@@ -117,11 +115,12 @@ export function Shadow() {
       </div>
 
       <ol className="phases" aria-label={t('Round')}>
-        {(['watch', 'memorize', 'reproduce', 'evaluate'] as Phase[]).map((p) => <li key={p} className={p === phase ? 'on' : ''} aria-current={p === phase ? 'step' : undefined}>{t(p)}</li>)}
+        {(['watch', 'memorize', 'reproduce', 'evaluate'] as Phase[]).map((p) => <li key={p} className={p === phase ? 'on' : ''} aria-current={p === phase ? 'step' : undefined}>{cap(t(p))}</li>)}
       </ol>
 
-      <div className="shadow-stage">
+      <div className="shadow-stage" ref={stageRef}>
         <div className="seq" dir={dir} aria-live="polite">
+          {phase === 'idle' && <span className="muted seq-idle">{t('{n} keys to remember. Watch first, then type them.', { n: target.length })}</span>}
           {phase === 'watch' && target.map((c, i) => <span key={i} className={i === step ? 'now' : i < step ? 'played' : 'ahead'}>{show(c)}</span>)}
           {phase === 'memorize' && <>
             {target.map((c, i) => <span key={i} className="played">{show(c)}</span>)}
@@ -137,7 +136,7 @@ export function Shadow() {
             </span>
           ))}
           {phase === 'evaluate' && target.map((c, i) => (
-            <span key={i} className={i >= session.typed.length ? 'miss' : typedOk[i] ? 'good' : 'bad'} title={typedOk[i] ? undefined : t('typed {char}', { char: session.typed[i] ?? t('nothing') })}>
+            <span key={i} className={i >= session.typed.length ? 'miss' : typedOk[i] ? 'good' : 'bad'} aria-label={typedOk[i] ? undefined : `${show(c)}, ${t('typed {char}', { char: session.typed[i] ?? t('nothing') })}`} role={typedOk[i] ? undefined : 'img'}>
               {show(c)}{!typedOk[i] && session.typed[i] !== undefined && <small>{show(session.typed[i])}</small>}
             </span>
           ))}
@@ -155,16 +154,17 @@ export function Shadow() {
       </div>
 
       <div className="shadow-actions">
-        {phase === 'watch' && <><button onClick={watch}><Icon name="restart" size={16} /> {t('replay')}</button><button className="primary" onClick={() => { setStep(target.length) }}>{t('Skip to memorize')}</button></>}
-        {phase === 'memorize' && <><button onClick={watch}><Icon name="restart" size={16} /> {t('watch again')}</button><button className="primary" onClick={startReproduce}>{t("I'm ready")}</button></>}
+        {phase === 'idle' && <button className="primary" onClick={() => { stageRef.current?.scrollIntoView({ block: 'start' }); watch() }}><Icon name="play" size={16} /> {t('Start watching')}</button>}
+        {phase === 'watch' && <><button onClick={watch}><Icon name="restart" size={16} /> {cap(t('replay'))}</button><button className="primary" onClick={() => { setStep(target.length) }}>{t('Skip to memorize')}</button></>}
+        {phase === 'memorize' && <><button onClick={watch}><Icon name="restart" size={16} /> {cap(t('watch again'))}</button><button className="primary" onClick={startReproduce}>{t("I'm ready")}</button></>}
         {phase === 'reproduce' && <>
-          <button onClick={() => { setHints((h) => h + 1); setHint(session.typed.length) }}><Icon name="eye" size={16} /> {t('hint ({n})', { n: hints })}</button>
-          <button onClick={() => inputRef.current?.focus()}><Icon name="keyboard" size={16} /> {t('focus')}</button>
+          <button onClick={() => { setHints((h) => h + 1); setHint(session.typed.length) }}><Icon name="eye" size={16} /> {cap(t('hint ({n})', { n: hints }))}</button>
+          <button onClick={() => inputRef.current?.focus()}><Icon name="keyboard" size={16} /> {cap(t('focus'))}</button>
           <button className="primary" onClick={() => done(session)}>{t('Done')} <kbd>Enter</kbd></button>
         </>}
         {phase === 'evaluate' && <>
-          <button onClick={watch}><Icon name="restart" size={16} /> {t('replay')}</button>
-          <button onClick={startReproduce}>{t('retry from memory')}</button>
+          <button onClick={watch}><Icon name="restart" size={16} /> {cap(t('replay'))}</button>
+          <button onClick={startReproduce}>{cap(t('retry from memory'))}</button>
           <button className="primary" onClick={() => fresh()} autoFocus><Icon name="next" size={16} /> {t('Next sequence')}</button>
         </>}
       </div>
@@ -173,7 +173,7 @@ export function Shadow() {
         <div className="shadow-eval">
           <div className="tiles">
             {([['accuracy', `${Math.round(st.accuracy)}%`], ['time', `${(st.elapsedMs / 1000).toFixed(1)} s`], ['wpm', String(Math.round(st.wpm))], ['mistakes', String(st.mistakes + (target.length - session.typed.length))], ['hints', String(hints)]] as const)
-              .map(([k, v]) => <div key={k} className="tile"><b>{v}</b><span>{t(k)}</span></div>)}
+              .map(([k, v]) => <div key={k} className="tile"><b>{v}</b><span>{cap(t(k))}</span></div>)}
           </div>
           {weak.length
             ? <p>{t('Weak fingers this round:')} {weak.map((w) => <span key={w.f}><FingerTag finger={w.f} /> <small className="muted">{w.e}/{w.n}</small> </span>)}</p>

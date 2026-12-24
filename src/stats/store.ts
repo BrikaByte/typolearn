@@ -1,14 +1,16 @@
 // All user state lives in one localStorage record. React reads it with useData().
 import { useSyncExternalStore } from 'react'
 import type { Length, Mode } from '../content/runs.ts'
-import type { Difficulty } from '../content/types.ts'
-import type { Counts, Profile } from './analysis.ts'
-import type { LevelState } from './levels.ts'
+import { DIFFICULTIES, type Difficulty } from '../content/types.ts'
+import { emptyProfile, type Counts, type Profile } from './analysis.ts'
+import { initialLevel, type LevelState } from './levels.ts'
 import { freshAcademy, type AcademyData } from './academy.ts'
 
 export interface Settings {
+  /** show the second caret that replays your fastest run */
+  ghost: boolean
   theme: string
-  /** interface language; content keeps its own language */
+  /** language of the interface and of the texts the app picks */
   uiLang: string
   font: string
   /** a locally installed font family, used when font is 'custom' */
@@ -43,7 +45,7 @@ export interface Settings {
   adaptive: boolean
   /** keyboard drawn in the heatmap: 'auto' picks one from the language */
   layout: string
-  /** language of the daily literary passage: 'auto' = the one you practise most */
+  /** language of the daily literary passage: 'auto' = uiLang */
   dailyLang: string
   /** last library section opened */
   shelf: string
@@ -68,6 +70,9 @@ export interface Totals {
   bestBy: Record<string, number>
 }
 
+/** Runs whose speed counts: the whole text was typed, or the clock of a timed test ran out. */
+export const isRanked = (r: SessionRecord) => r.complete || !!r.timed
+
 const emptyTotals = (): Totals => ({ sessions: 0, chars: 0, words: 0, ms: 0, accSum: 0, best: 0, bestBy: {} })
 
 const totalsOf = (sessions: SessionRecord[]): Totals => {
@@ -78,7 +83,7 @@ const totalsOf = (sessions: SessionRecord[]): Totals => {
     t.words += s.words
     t.ms += s.ms
     t.accSum += s.acc
-    if (s.complete) {
+    if (isRanked(s)) {
       t.best = Math.max(t.best, s.wpm)
       const k = `${s.mode}|${s.lang}`
       t.bestBy[k] = Math.max(t.bestBy[k] ?? 0, s.wpm)
@@ -89,13 +94,13 @@ const totalsOf = (sessions: SessionRecord[]): Totals => {
 
 export function addTotals(t: Totals, r: SessionRecord): Totals {
   const bestBy = { ...t.bestBy }
-  if (r.complete) {
+  if (isRanked(r)) {
     const k = `${r.mode}|${r.lang}`
     bestBy[k] = Math.max(bestBy[k] ?? 0, r.wpm)
   }
   return {
     sessions: t.sessions + 1, chars: t.chars + r.chars, words: t.words + r.words, ms: t.ms + r.ms,
-    accSum: t.accSum + r.acc, best: r.complete ? Math.max(t.best, r.wpm) : t.best, bestBy,
+    accSum: t.accSum + r.acc, best: isRanked(r) ? Math.max(t.best, r.wpm) : t.best, bestBy,
   }
 }
 
@@ -104,18 +109,18 @@ export function deleteSession(r: SessionRecord) {
   update((d) => {
     if (!d.sessions.includes(r)) return {}
     const sessions = d.sessions.filter((x) => x !== r)
-    return { sessions, totals: subtractTotals(d.totals, r, sessions) }
+    return { sessions, totals: subtractTotals(d.totals, r, sessions), ghosts: Object.fromEntries(Object.entries(d.ghosts).filter(([, g]) => g?.at !== r.at)) }
   })
 }
 
 function subtractTotals(t: Totals, r: SessionRecord, rest: SessionRecord[]): Totals {
   const bestBy = { ...t.bestBy }
   let best = t.best
-  if (r.complete) {
+  if (isRanked(r)) {
     const k = `${r.mode}|${r.lang}`
     // The removed run may have held the record; recompute that record from what is left.
-    if (r.wpm >= (bestBy[k] ?? 0)) bestBy[k] = Math.max(0, ...rest.filter((s) => s.complete && s.mode === r.mode && s.lang === r.lang).map((s) => s.wpm))
-    if (r.wpm >= best) best = Math.max(0, ...rest.filter((s) => s.complete).map((s) => s.wpm))
+    if (r.wpm >= (bestBy[k] ?? 0)) bestBy[k] = Math.max(0, ...rest.filter((s) => isRanked(s) && s.mode === r.mode && s.lang === r.lang).map((s) => s.wpm))
+    if (r.wpm >= best) best = Math.max(0, ...rest.filter(isRanked).map((s) => s.wpm))
   }
   return {
     sessions: Math.max(0, t.sessions - 1), chars: t.chars - r.chars, words: t.words - r.words, ms: t.ms - r.ms,
@@ -135,13 +140,18 @@ export interface SessionRecord {
   chars: number
   words: number
   ms: number
+  /** the whole text was typed */
   complete: boolean
+  /** a timed test that ran its full time without reaching the end of the text */
+  timed?: true
   /** best raw wpm over one second, and how evenly paced the session was (0-100) */
   burst?: number
   consistency?: number
   /** academy lessons: assistance level used */
   assist?: string
 }
+
+export interface Ghost { at: number; wpm: number; pace: number[] }
 
 export interface Data {
   settings: Settings
@@ -162,6 +172,8 @@ export interface Data {
   /** best completed attempt per daily challenge: date → slot → result */
   daily: Record<string, Record<string, DailyBest>>
   academy: AcademyData
+  /** the fastest run of each library text, for the second caret; `at` ties it to its session */
+  ghosts: Record<string, Ghost>
   /** lifetime aggregates; the session list itself is capped */
   totals: Totals
 }
@@ -172,52 +184,133 @@ export const DEFAULT_SETTINGS: Settings = {
   punctuation: false, numbers: false, capitals: false, stopOnError: 'off', confidence: 'off', showKeymap: true,
   autoIndent: true, distractionFree: true, showLearning: true, showQuiz: true,
   dailyGoalMinutes: 10, weeklyAlgoGoal: 0, weeklyPassageGoal: 0,
-  adaptive: true, layout: 'auto', dailyLang: 'auto', shelf: 'words', reduceMotion: false,
+  adaptive: true, layout: 'auto', dailyLang: 'auto', shelf: 'words', reduceMotion: false, ghost: true,
 }
 
 const fresh = (): Data => ({
   settings: DEFAULT_SETTINGS, sessions: [], profiles: {}, bookProgress: {}, bookmarks: [],
   completedBooks: [], completedAlgos: [], achievements: {}, custom: { text: '', lang: 'auto', code: false }, focusDone: 0, focus: null,
-  levels: {}, keyDays: {}, daily: {}, academy: freshAcademy(), totals: emptyTotals(),
+  levels: {}, keyDays: {}, daily: {}, academy: freshAcademy(), ghosts: {}, totals: emptyTotals(),
 })
 
+/** What a first visit starts with: the browser's language and its light or dark preference. */
+function firstVisit(): Data {
+  const d = fresh()
+  if (typeof window === 'undefined') return d
+  const uiLang = navigator.languages.map((l) => l.slice(0, 2)).find((l) => ['en', 'fr', 'ar', 'es', 'de'].includes(l)) ?? 'en'
+  const theme = matchMedia('(prefers-color-scheme: light)').matches ? 'paper' : 'midnight'
+  return { ...d, settings: { ...d.settings, uiLang, theme } }
+}
+
 const KEY = 'speedtypo:v1' // kept from the old name so saved progress still loads; renaming needs a migration
+
+const DAMAGED = `${KEY}:damaged` // the unreadable record, kept so it can be recovered
 
 /** Cap on pasted custom text; keeps the editor, typing view and each save bounded. */
 export const MAX_CUSTOM_TEXT = 20000
 
-const objectOr = <T>(v: unknown): Partial<T> => (v && typeof v === 'object' ? (v as Partial<T>) : {})
+const kind = (v: unknown) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v)
 
-/** Fills missing fields, caps custom text, and derives lifetime totals for records saved before totals existed. */
-function parse(raw: unknown): Data {
-  const o = objectOr<Data>(raw)
-  const sessions = Array.isArray(o.sessions) ? o.sessions.filter((s) => !!s && typeof s === 'object') : []
-  const data: Data = {
-    ...fresh(), ...o, sessions,
-    settings: { ...DEFAULT_SETTINGS, ...objectOr<Settings>(o.settings) },
-    custom: { ...fresh().custom, ...objectOr<Data['custom']>(o.custom) },
-    academy: { ...freshAcademy(), ...objectOr<AcademyData>(o.academy) },
+/** `v` over `defaults`, dropping every field whose type differs from its default: one bad field must not crash a page. */
+const like = <T extends object>(defaults: T, v: unknown): T => ({
+  ...defaults,
+  ...(kind(v) === 'object' && Object.fromEntries(Object.entries(v as T).filter(([k, x]) => {
+    const d = defaults[k as keyof T]
+    return d === undefined || d === null || kind(d) === kind(x)
+  }))),
+})
+
+/** Every entry of `o` through `fix`, without the ones it answers undefined for. */
+const each = <V>(o: Record<string, unknown>, fix: (v: unknown) => V | undefined): Record<string, V> =>
+  Object.fromEntries(Object.entries(o).map(([k, v]) => [k, fix(v)] as const).filter((e): e is [string, V] => e[1] !== undefined))
+
+const NO_SESSION: SessionRecord = { at: 0, mode: 'words', lang: 'en', wpm: 0, raw: 0, acc: 0, chars: 0, words: 0, ms: 0, complete: false }
+const NO_DAILY: DailyBest = { wpm: 0, acc: 0, at: 0, timed: false }
+const isObject = (v: unknown): v is Record<string, unknown> => kind(v) === 'object'
+const strings = (xs: unknown[]) => xs.filter((x) => typeof x === 'string')
+const counts = (o: unknown): Counts => (isObject(o) ? each(o, (v) => (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) ? v as [number, number] : undefined)) : {})
+const profile = (v: unknown): Profile => {
+  const p = like(emptyProfile(), v)
+  return { ...p, chars: counts(p.chars), bigrams: counts(p.bigrams), cats: counts(p.cats) }
+}
+const level = (v: unknown): LevelState | undefined => {
+  const l = like(initialLevel(), v)
+  return isObject(v) && DIFFICULTIES.includes(l.level) ? { ...l, history: l.history.filter(isObject) as LevelState['history'] } : undefined
+}
+const academy = (v: unknown): AcademyData => {
+  const a = like(freshAcademy(), v)
+  return {
+    ...a, shadow: a.shadow.filter(isObject) as unknown as AcademyData['shadow'], shadowFingers: counts(a.shadowFingers), fingers: each(a.fingers, counts),
+    lessons: each(a.lessons, (b) => (isObject(b) ? like({ wpm: 0, acc: 0, stars: 0, plays: 0, at: 0 }, b) : undefined)),
   }
-  data.custom.text = String(data.custom.text ?? '').slice(0, MAX_CUSTOM_TEXT)
+}
+
+/** Fills missing fields, drops entries a page could not read, caps custom text, and derives lifetime totals for records saved before totals existed. */
+function parse(raw: unknown): Data {
+  const o = like(fresh(), raw)
+  const sessions = o.sessions.map((s) => like(NO_SESSION, s)).filter((s) => s.at > 0)
+  const data: Data = {
+    ...o, sessions,
+    settings: like(DEFAULT_SETTINGS, o.settings),
+    custom: like(fresh().custom, o.custom),
+    academy: academy(o.academy),
+    profiles: each(o.profiles, profile),
+    levels: each(o.levels, level),
+    keyDays: each(o.keyDays, (day) => (isObject(day) ? each(day, counts) : undefined)),
+    daily: each(o.daily, (day) => (isObject(day) ? each(day, (b) => (isObject(b) && Number.isFinite(b.wpm) ? like(NO_DAILY, b) : undefined)) : undefined)),
+    bookmarks: strings(o.bookmarks), completedBooks: strings(o.completedBooks), completedAlgos: strings(o.completedAlgos),
+  }
+  data.custom.text = data.custom.text.slice(0, MAX_CUSTOM_TEXT)
   // A focus timer from another version or a hand-edited backup may be malformed.
   data.focus = data.focus && [data.focus.minutes, data.focus.startedAt, data.focus.endsAt].every(Number.isFinite) ? data.focus : null
-  data.totals = o.totals && typeof o.totals === 'object'
-    ? { ...emptyTotals(), ...objectOr<Totals>(o.totals), bestBy: objectOr<Record<string, number>>((o.totals as Totals).bestBy) as Record<string, number> }
-    : totalsOf(sessions)
+  const saved = (raw as Partial<Data> | null)?.totals
+  data.totals = kind(saved) === 'object' ? like(emptyTotals(), saved) : totalsOf(sessions)
   return data
 }
 
 function load(): Data {
-  try { return parse(JSON.parse(localStorage.getItem(KEY) ?? 'null')) } catch { /* corrupt or unavailable storage: start fresh rather than crash */ }
-  return fresh()
+  let raw: string | null = null
+  try {
+    raw = localStorage.getItem(KEY)
+    if (!raw) return firstVisit()
+    const o: unknown = JSON.parse(raw)
+    if (kind(o) !== 'object') throw new Error('Not a record')
+    return parse(o)
+  } catch { /* corrupt or unavailable storage: start fresh rather than crash */ }
+  if (raw) keepDamaged(raw)
+  return firstVisit()
 }
 
+function storedCopy() {
+  try { return localStorage.getItem(DAMAGED) } catch { return null }
+}
+
+/** The next save overwrites KEY, so an unreadable record moves aside first. */
+function keepDamaged(raw: string) {
+  if (damaged?.includes(raw)) return
+  damaged = damaged ? `${damaged}\n${raw}` : raw // an earlier damaged record may hold other history
+  try {
+    try { localStorage.setItem(DAMAGED, damaged) } catch {
+      localStorage.removeItem(KEY) // no room for two copies: move it instead
+      localStorage.setItem(DAMAGED, damaged)
+    }
+  } catch { /* storage refused both: `damaged` still offers the download */ }
+}
+
+let damaged: string | null = storedCopy()
 let data: Data = typeof localStorage === 'undefined' ? fresh() : load()
 let saveError: string | null = null
 const listeners = new Set<() => void>()
 
 export const getData = () => data
 export const getSaveError = () => saveError
+/** The raw record that could not be read, offered until it is deleted. */
+export const getDamaged = () => damaged
+export const deleteDamaged = () => {
+  damaged = null
+  if (typeof localStorage !== 'undefined') localStorage.removeItem(DAMAGED)
+  update({}) // until the first save, the main record is still the unreadable one
+}
 
 function persist() {
   if (typeof localStorage === 'undefined') return
@@ -248,7 +341,11 @@ export function replaceData(raw: unknown) {
 
 export const setSettings = (s: Partial<Settings>) => update((d) => ({ settings: { ...d.settings, ...s } }))
 
-export const resetAll = () => update(fresh())
+export const resetAll = () => {
+  if (typeof localStorage !== 'undefined') localStorage.removeItem(DAMAGED)
+  damaged = null
+  update(firstVisit())
+}
 
 // Another tab wrote the record: take its state so the next save does not overwrite it with a stale snapshot.
 if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
@@ -259,4 +356,5 @@ if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
 const subscribe = (l: () => void) => (listeners.add(l), () => listeners.delete(l))
 export const useData = () => useSyncExternalStore(subscribe, getData)
 export const useSaveError = () => useSyncExternalStore(subscribe, getSaveError)
+export const useDamaged = () => useSyncExternalStore(subscribe, getDamaged)
 

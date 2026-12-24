@@ -39,3 +39,7 @@ test('words adapt as a level category', () => {
   const runs = Array.from({ length: WINDOW }, (_, i) => ({ at: i + 1, wpm: 90, acc: 99, difficulty: 'beginner' as const }))
   assert.equal(adapt(initialLevel(), 'words', runs), 'intermediate')
 })
+
+test('random words leave out words that only belong in a passage', () => {
+  assert.ok(!wordPool('en').includes('sex'))
+})

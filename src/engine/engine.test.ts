@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chunk, direction, extendGraphemes, graphemes, matches, prepareText } from './text.ts'
-import { createSession, finish, input, pause, stats } from './session.ts'
+import { chunk, direction, extendGraphemes, graphemes, lineToKeep, matches, prepareText } from './text.ts'
+import { createSession, finish, input, pace, paceAt, pause, stats } from './session.ts'
 
 const typeAll = (target: string, typed: string, step = 100) => {
   let s = createSession(graphemes(target))
@@ -135,4 +135,21 @@ test('chunk splits at sentences and never leaves a tiny tail', () => {
   assert.deepEqual(chunk(t, t.length, 10).slice(0, 1), [0]) // wraps to start
   const ar = 'هذا نص. وهذا نص آخر؟ نعم.'
   assert.equal(ar.slice(...chunk(ar, 0, 5)), 'هذا نص. ')
+})
+
+test('a run replays at its own pace, with corrections and without pauses', () => {
+  let s = typeAll('hello world', 'hello w') // one key every 100 ms, the first at 0
+  s = input(s, graphemes('hel'), 800)
+  s = pause(s, 800)
+  s = input(s, graphemes('hello worl'), 60_000)
+  assert.deepEqual(pace(s), [400, 700]) // the retyped "lo" does not count again
+  assert.deepEqual([0, 200, 400, 550, 700, 9000].map((ms) => paceAt(pace(s), ms)), [0, 2, 5, 7, 10, 10])
+})
+
+test('lineToKeep picks a whole sentence, and nothing when none fits', () => {
+  assert.equal(lineToKeep('Yes. It was a bright cold day in April, and the clocks were striking. He ran and', 'en'), 'It was a bright cold day in April, and the clocks were striking.')
+  assert.equal(lineToKeep('Yes. No.', 'en'), undefined)
+  assert.equal(lineToKeep('"My dear Mr. Bennet," said his lady to him one day, "have you heard the news?"', 'en'), undefined) // split after "Mr."
+  assert.equal(lineToKeep('Il se dit : « Je dors encore, et je ne sais plus bien où je suis. Mais non. »', 'fr'), undefined) // open quote
+  assert.equal(lineToKeep('Dit-elle à cette emprunteuse. — Nuit et jour à tout venant je chantais, ne vous déplaise.', 'fr'), undefined) // one side of a dialogue
 })

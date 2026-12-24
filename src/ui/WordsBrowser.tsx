@@ -3,8 +3,9 @@ import { wordPool } from '../content/pools.ts'
 import { LANGUAGES } from '../content/types.ts'
 import { setSettings, useData } from '../stats/store.ts'
 import type { Play } from './App.tsx'
-import { useT } from './i18n.ts'
-import { favouriteLang, playWords } from './launch.ts'
+import { Choice } from './Choice.tsx'
+import { cap, useT } from './i18n.ts'
+import { playWords, textLang } from './launch.ts'
 import { LevelControl } from './LevelControl.tsx'
 
 const COUNTS = [10, 25, 50, 100]
@@ -12,12 +13,13 @@ const LANGS = Object.keys(LANGUAGES).filter((l) => wordPool(l).length >= 20)
 // Monkeytype-style presets: expert adds punctuation and numbers, master adds random capitals.
 const PRESETS = { plain: { punctuation: false, numbers: false, capitals: false }, expert: { punctuation: true, numbers: true, capitals: false }, master: { punctuation: true, numbers: true, capitals: true } }
 type Preset = keyof typeof PRESETS
+const PRESET_LABELS: [Preset, string][] = [['plain', 'Plain'], ['expert', 'Punctuation and numbers'], ['master', 'All of these']]
 
 export function WordsBrowser({ play }: { play: Play }) {
   const t = useT()
   const { levels, settings } = useData()
   const level = levels.words?.level ?? 'beginner'
-  const [lang, setLang] = useState(() => (LANGS.includes(favouriteLang()) ? favouriteLang() : LANGS[0] ?? 'en'))
+  const [lang, setLang] = useState(() => (LANGS.includes(textLang()) ? textLang() : LANGS[0] ?? 'en'))
   const [count, setCount] = useState(50)
   const opts = { punctuation: settings.punctuation, numbers: settings.numbers, capitals: settings.capitals }
   const preset = (Object.keys(PRESETS) as Preset[]).find((k) => JSON.stringify(PRESETS[k]) === JSON.stringify(opts))
@@ -39,23 +41,20 @@ export function WordsBrowser({ play }: { play: Play }) {
         </label>
         <div className="filter-group">
           <span id="words-count">{t('Words per run')}</span>
-          <div className="seg" role="radiogroup" aria-labelledby="words-count">
-            {COUNTS.map((n) => (
-              <button key={n} role="radio" aria-checked={count === n} className={count === n ? 'on' : ''} onClick={() => setCount(n)}>{n}</button>
-            ))}
-          </div>
+          <Choice aria-labelledby="words-count" options={COUNTS.map((n) => [n, n] as const)} value={count} onPick={setCount} />
         </div>
         <div className="filter-group">
           <span id="words-preset">{t('Word style')}</span>
-          <div className="seg" role="radiogroup" aria-labelledby="words-preset">
-            {(Object.keys(PRESETS) as Preset[]).map((k) => (
-              <button key={k} role="radio" aria-checked={preset === k} className={preset === k ? 'on' : ''} onClick={() => setSettings(PRESETS[k])}>{t(k)}</button>
-            ))}
+          <Choice aria-labelledby="words-preset" options={PRESET_LABELS.map(([k, l]) => [k, t(l)] as const)} value={preset} onPick={(k) => setSettings(PRESETS[k])} />
+        </div>
+        <div className="filter-group" role="group" aria-labelledby="words-include">
+          <span id="words-include">{t('Include')}</span>
+          <div className="row">
+        <label className="check"><input type="checkbox" checked={settings.punctuation} onChange={(e) => setSettings({ punctuation: e.target.checked })} /> {cap(t('punctuation'))}</label>
+        <label className="check"><input type="checkbox" checked={settings.numbers} onChange={(e) => setSettings({ numbers: e.target.checked })} /> {cap(t('numbers'))}</label>
+        <label className="check"><input type="checkbox" checked={settings.capitals} onChange={(e) => setSettings({ capitals: e.target.checked })} /> {cap(t('capitals'))}</label>
           </div>
         </div>
-        <label className="check"><input type="checkbox" checked={settings.punctuation} onChange={(e) => setSettings({ punctuation: e.target.checked })} /> {t('punctuation')}</label>
-        <label className="check"><input type="checkbox" checked={settings.numbers} onChange={(e) => setSettings({ numbers: e.target.checked })} /> {t('numbers')}</label>
-        <label className="check"><input type="checkbox" checked={settings.capitals} onChange={(e) => setSettings({ capitals: e.target.checked })} /> {t('capitals')}</label>
       </div>
       <div className="row">
         <button className="primary" disabled={!poolSize} onClick={() => playWords(play, lang, level, count, opts)}>{t('Start')}</button>

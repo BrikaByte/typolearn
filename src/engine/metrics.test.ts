@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { burst, consistency, wordSpeeds, type Session } from './session.ts'
+import { burst, consistency, createSession, finish, input, pause, resume, wordSpeeds, wpmSeries, type Session } from './session.ts'
 
 /** A session with one keystroke every `gap` ms, starting at t=0. */
 const steady = (chars: number, gap: number): Session => ({
@@ -50,4 +50,20 @@ test('a one-key word has no span, and a word left unfinished is marked', () => {
   const [a, bc] = wordSpeeds(s)
   assert.equal(a.wpm, Infinity)
   assert.deepEqual([bc.wpm, bc.wrong, bc.done], [Infinity, false, false])
+})
+
+test('a pause changes none of the speed figures', () => {
+  const target = [...'the cat sat on the mat today']
+  const play = (pauseMs: number) => {
+    let s = createSession(target)
+    let now = 1000
+    for (let i = 1; i <= target.length; i++) {
+      now += i % 3 ? 90 : 160
+      if (i === 13 && pauseMs) { s = pause(s, now - 50); now += pauseMs; s = resume(s, now - 50) }
+      s = input(s, target.slice(0, i), now)
+    }
+    return finish(s, now)
+  }
+  const [plain, paused] = [play(0), play(10_000)]
+  for (const f of [consistency, burst, wpmSeries, wordSpeeds]) assert.deepEqual(f(paused), f(plain), f.name)
 })

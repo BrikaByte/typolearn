@@ -21,3 +21,8 @@ test('best rows give the current best and count later improvements', () => {
   assert.equal(book.improvements, 2)
   assert.equal(rows.find((r) => r.mode === 'words')!.improvements, 0)
 })
+
+test('a timed run that used its full time can be a personal best; an abandoned one cannot', () => {
+  const timed = { ...rec(2, 80, 'en', 'words', false), timed: true as const }
+  assert.deepEqual(pbHistory([rec(1, 50, 'en', 'words'), timed, rec(3, 90, 'en', 'words', false)]).map((r) => r.at), [1, 2])
+})

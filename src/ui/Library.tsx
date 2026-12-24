@@ -1,5 +1,6 @@
 import type { Play } from './App.tsx'
 import { BookBrowser } from './BookBrowser.tsx'
+import { Choice } from './Choice.tsx'
 import { CodeBrowser } from './CodeBrowser.tsx'
 import { Custom } from './Custom.tsx'
 import { ExerciseBrowser } from './ExerciseBrowser.tsx'
@@ -21,13 +22,8 @@ export function Library({ shelf, go, play }: { shelf: string; go: (shelf: string
           <p className="lead">{t('Everything you can type: random words, public-domain books, real code, prompts, shell commands, or your own text.')}</p>
         </div>
       </header>
-      <div className="tabs" role="tablist" aria-label={t('Library sections')}>
-        {SHELVES.map(([id, label, icon]) => (
-          <button key={id} role="tab" aria-selected={shelf === id} className={shelf === id ? 'on' : ''} onClick={() => go(id)}>
-            <Icon name={icon} size={16} />{t(label)}
-          </button>
-        ))}
-      </div>
+      <Choice tabs className="tabs" aria-label={t('Library sections')} value={shelf} onPick={go}
+        options={SHELVES.map(([id, label, icon]) => [id, <><Icon name={icon} size={16} />{t(label)}</>] as const)} />
       <div role="tabpanel" aria-label={t(SHELVES.find((s) => s[0] === shelf)?.[1] ?? '')}>
         {shelf === 'books' && <BookBrowser play={play} />}
         {shelf === 'words' && <WordsBrowser play={play} />}

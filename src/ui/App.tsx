@@ -1,10 +1,10 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { algoRun, type Run } from '../content/runs.ts'
 import { algoById } from '../content/code.ts'
 import type { Session } from '../engine/session.ts'
 import { recordSession, type Outcome } from '../stats/record.ts'
 import { streak, minutesByDay, dayKey } from '../stats/goals.ts'
-import { getData, setSettings, update, useData, useSaveError } from '../stats/store.ts'
+import { deleteDamaged, getData, setSettings, update, useDamaged, useData, useSaveError } from '../stats/store.ts'
 import { setAmbient } from './sound.ts'
 import { TypingTest } from './TypingTest.tsx'
 import { Results } from './Results.tsx'
@@ -13,7 +13,8 @@ import { Library, SHELVES } from './Library.tsx'
 import { Academy, LessonStage } from './Academy.tsx'
 import { Shadow } from './Shadow.tsx'
 import { Icon, type IconName } from './Icon.tsx'
-import { useT } from './i18n.ts'
+import { exportBackup, exportDamaged } from './backup.ts'
+import { loadLang, locale, shownLang, useT } from './i18n.ts'
 import { playWordDrill } from './launch.ts'
 
 const Stats = lazy(() => import('./Stats.tsx').then((m) => ({ default: m.Stats })))
@@ -46,18 +47,49 @@ const Logo = () => (
   </svg>
 )
 
+/** A page chunk that fails to load (offline, or replaced by a new deploy) must not blank the app. */
+class PageError extends Component<{ children: React.ReactNode; fallback: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError = () => ({ failed: true })
+  render() { return this.state.failed ? this.props.fallback : this.props.children }
+}
+
+interface FocusSummary { minutes: number; planned: number; sessions: number; chars: number }
+
+/** What the focus block came to. Native dialog: Escape closes it and Tab stays inside. */
+function FocusDone({ s, onAgain, onClose }: { s: FocusSummary; onAgain: () => void; onClose: () => void }) {
+  const t = useT()
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => { ref.current?.showModal() }, [])
+  return (
+    <dialog ref={ref} className="modal-card" aria-labelledby="focus-title" onClose={onClose}>
+      <h2 id="focus-title">{t(s.minutes >= s.planned ? 'Focus session complete' : 'Focus session ended')}</h2>
+      <p>{s.sessions
+        ? t('{minutes} minutes, {sessions} sessions, {chars} characters typed.', { minutes: s.minutes, sessions: s.sessions, chars: s.chars.toLocaleString(locale()) })
+        : t('{n} minutes up. Nothing typed this time.', { n: s.minutes })}</p>
+      <div className="row">
+        <button className="primary" autoFocus onClick={onAgain}>{t('Another {n} minutes', { n: s.planned })}</button>
+        <button onClick={onClose}>{t('Done')}</button>
+      </div>
+    </dialog>
+  )
+}
+
+const startFocus = (minutes: number) => update({ focus: { minutes, startedAt: Date.now(), endsAt: Date.now() + minutes * 60000 } })
+
 const go = (path: string) => { if (location.hash !== `#/${path}`) location.hash = `/${path}` }
 
 export function App() {
   const data = useData()
   const saveError = useSaveError()
+  const damaged = useDamaged()
   const t = useT()
   const { settings } = data
   const [route, setRoute] = useState(readRoute)
   const [active, setActive] = useState<{ run: Run; next?: () => Run | null; key: number } | null>(null)
   const [result, setResult] = useState<{ session: Session; outcome: Outcome | null } | null>(null)
   const { focus } = data
-  const [focusSummary, setFocusSummary] = useState<{ minutes: number; sessions: number; chars: number } | null>(null)
+  const [focusSummary, setFocusSummary] = useState<FocusSummary | null>(null)
   const [now, setNow] = useState(Date.now())
   const typing = route.view === 'type' && !!active
 
@@ -80,18 +112,34 @@ export function App() {
   }
   const back = () => (history.length > 1 ? history.back() : location.replace('#/today'))
 
+  const lang = shownLang(settings.uiLang)
   useEffect(() => {
     const root = document.documentElement
     root.dataset.theme = settings.theme
     root.dataset.motion = settings.reduceMotion ? 'reduced' : ''
-    root.lang = settings.uiLang
-    root.dir = settings.uiLang === 'ar' ? 'rtl' : 'ltr'
+    root.lang = lang
+    root.dir = lang === 'ar' ? 'rtl' : 'ltr'
     const custom = settings.customFont.replace(/["';{}\\]/g, '').trim()
     root.style.setProperty('--type-font', settings.font === 'custom' && custom ? `"${custom}", ${FONTS.mono}` : FONTS[settings.font] ?? FONTS.mono)
     root.style.setProperty('--type-size', `${settings.fontSize}px`)
-  }, [settings.reduceMotion, settings.theme, settings.uiLang, settings.font, settings.customFont, settings.fontSize])
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(root).getPropertyValue('--bg').trim())
+  }, [settings.reduceMotion, settings.theme, lang, settings.font, settings.customFont, settings.fontSize])
+
+  // A restored backup, a reset or another tab can switch to a language that is not loaded yet.
+  const [, redraw] = useState('')
+  useEffect(() => { loadLang(settings.uiLang).then(() => redraw(settings.uiLang)) }, [settings.uiLang])
 
   useEffect(() => setAmbient(settings.ambient, settings.volume), [settings.ambient, settings.volume])
+
+  const focusSoFar = (minutes: number): FocusSummary => {
+    const done = getData().sessions.filter((s) => s.at >= focus!.startedAt)
+    return { minutes, planned: focus!.minutes, sessions: done.length, chars: done.reduce((n, s) => n + s.chars, 0) }
+  }
+  const endFocus = () => {
+    const so = focusSoFar(Math.floor((Date.now() - focus!.startedAt) / 60000))
+    if (so.minutes || so.sessions) setFocusSummary(so) // cancelled at once: nothing to sum up
+    update({ focus: null })
+  }
 
   // The timer is stored, so a reload mid-session continues it. A timer that ran out while the
   // app was closed is cleared without a summary: nobody was there to see it.
@@ -102,13 +150,12 @@ export function App() {
       setNow(at)
       if (at < focus.endsAt) return
       if (at - focus.endsAt < 60000) {
-        const done = getData().sessions.filter((s) => s.at >= focus.startedAt)
-        setFocusSummary({ minutes: focus.minutes, sessions: done.length, chars: done.reduce((n, s) => n + s.chars, 0) })
+        setFocusSummary(focusSoFar(focus.minutes))
         update((d) => ({ focusDone: d.focusDone + 1, focus: null }))
       } else update({ focus: null })
     }, 1000)
     return () => clearInterval(id)
-  }, [focus])
+  }, [focus]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const shelf = SHELVES.some((s) => s[0] === route.sub) ? route.sub : SHELVES.some((s) => s[0] === settings.shelf) ? settings.shelf : 'words'
   const open = (view: string) => go(view === 'library' ? `library/${shelf}` : view)
@@ -149,16 +196,17 @@ export function App() {
           <span className="goal" title={t('Daily goal: {done} of {goal} minutes. {days}-day streak', { done: Math.round(today), goal: settings.dailyGoalMinutes, days })}>
             <span className="goal-ring" style={{ '--p': Math.min(1, today / settings.dailyGoalMinutes) } as React.CSSProperties} aria-hidden />
             <span className="sr-only">{t('Daily goal {done} of {goal} minutes.', { done: Math.round(today), goal: settings.dailyGoalMinutes })}</span>
+            <span className="goal-text" aria-hidden>{t('{done}/{goal} min', { done: Math.round(today), goal: settings.dailyGoalMinutes })}</span>
             {days > 0 && <span><Icon name="flame" size={14} /> {days}<span className="sr-only">{t('-day streak')}</span></span>}
           </span>
           {focus ? (
-            <button className="focus-on" onClick={() => update({ focus: null })} title={t('End focus session')}>
-              <Icon name="focus" size={16} /> {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')} <Icon name="x" size={14} />
-            </button>
+            <span className="focus-on">
+              <Icon name="focus" size={16} /> {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
+              <button className="icon" onClick={endFocus} title={t('End focus session')} aria-label={t('End focus session')}><Icon name="x" size={14} /></button>
+            </span>
           ) : (
             <select className="focus-select" aria-label={t('Start a focus timer')} title={t('Focus timer: track a timed block of practice')} value="" onChange={(e) => {
-              const m = Number(e.target.value)
-              update({ focus: { minutes: m, startedAt: Date.now(), endsAt: Date.now() + m * 60000 } })
+              startFocus(Number(e.target.value))
               setNow(Date.now())
             }}>
               <option value="" disabled>{t('Focus timer')}</option>
@@ -170,12 +218,26 @@ export function App() {
 
       {saveError && (
         <div className="save-error" role="alert" title={saveError}>
-          <span>{t('Progress could not be saved: browser storage is full or blocked. Export a backup from Settings, then free some space.')}</span>
-          <button className="ghost" onClick={() => open('settings')}>{t('Settings')}</button>
+          <span>{t('Progress could not be saved: browser storage is full or blocked. Export a backup, then free some space.')}</span>
+          <button onClick={exportBackup}>{t('Export backup')}</button>
+        </div>
+      )}
+      {damaged && (
+        <div className="save-error" role="alert">
+          <span>{t('Your saved progress could not be read, so the app started empty. A copy was kept.')}</span>
+          <span className="row">
+            <button onClick={exportDamaged}>{t('Download the copy')}</button>
+            <button onClick={() => confirm(t('Delete the copy? The progress in it cannot be recovered after that.')) && deleteDamaged()}>{t('Delete the copy')}</button>
+          </span>
         </div>
       )}
 
       <main id="main" tabIndex={-1}>
+        <PageError key={route.view} fallback={
+          <div className="empty-state" role="alert">
+            <p>{t('This page could not load. Check your connection, then reload.')}</p>
+            <button className="primary" onClick={() => location.reload()}>{t('Reload')}</button>
+          </div>}>
         <Suspense fallback={null}>
         {typing && !result && (
           <TypingTest key={active.key} run={active.run} onFinish={onFinish} onRestart={() => play(active.run, active.next)} onExit={back}
@@ -206,16 +268,12 @@ export function App() {
         {!typing && route.view === 'progress' && <Stats play={play} />}
         {!typing && route.view === 'settings' && <Settings />}
         </Suspense>
+        </PageError>
       </main>
 
-      {focusSummary && (
-        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="focus-title">
-          <div className="modal-card">
-            <h2 id="focus-title">{t('Focus session complete')}</h2>
-            <p>{t('{minutes} minutes, {sessions} sessions, {chars} characters typed.', { minutes: focusSummary.minutes, sessions: focusSummary.sessions, chars: focusSummary.chars.toLocaleString() })}</p>
-            <button className="primary" autoFocus onClick={() => setFocusSummary(null)}>{t('Done')}</button>
-          </div>
-        </div>
+      {/* Never over a run in progress: the next key you press would answer the dialog. */}
+      {focusSummary && !(typing && !result) && (
+        <FocusDone s={focusSummary} onClose={() => setFocusSummary(null)} onAgain={() => { setFocusSummary(null); startFocus(focusSummary.planned); setNow(Date.now()) }} />
       )}
     </div>
   )

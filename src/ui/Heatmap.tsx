@@ -8,7 +8,7 @@ import { dayKey } from '../stats/goals.ts'
 import { setSettings, useData, type Data } from '../stats/store.ts'
 import type { Play } from './App.tsx'
 import { tt, useT } from './i18n.ts'
-import { favouriteCode, favouriteLang } from './launch.ts'
+import { favouriteCode, textLang } from './launch.ts'
 
 const SYMBOLS = [...'{}[]()<>;:|&$#@%^*_-+=/\\\'"`~!?,.']
 const MIN_ATTEMPTS = 5 // fewer than this and a percentage would be noise
@@ -41,7 +41,7 @@ const pct = (s: Stat) => (s.attempts >= MIN_ATTEMPTS ? `${Math.round((100 * s.er
 
 /** A drill of words or code lines that contain the key's characters, from the first pool with enough of them. */
 function keyDrill(chars: string[], source: string): Run | null {
-  const human = source === 'all' || source.startsWith('mode:') ? favouriteLang() : source
+  const human = source === 'all' || source.startsWith('mode:') ? textLang() : source
   const order = [human, `code:${favouriteCode()}`, 'code:bash', ...Object.keys(CODE_LANGS).map((l) => `code:${l}`)]
   for (const lang of [...new Set(order)]) {
     const items = pool(lang).filter((t) => chars.some((c) => t.includes(c)))
@@ -67,7 +67,7 @@ export function Heatmap({ play }: { play: Play }) {
   const recent = useMemo(() => between(keyDays, source, 0, 14), [keyDays, source])
   const before = useMemo(() => between(keyDays, source, 14, 42), [keyDays, source])
 
-  const layoutId = settings.layout !== 'auto' && LAYOUTS[settings.layout] ? settings.layout : layoutFor(source === 'all' || !isLang(source) ? favouriteLang() : source)
+  const layoutId = settings.layout !== 'auto' && LAYOUTS[settings.layout] ? settings.layout : layoutFor(source === 'all' || !isLang(source) ? textLang() : source)
   const layout = LAYOUTS[layoutId]
   const onKeyboard = keyIndex(layout)
   const others = Object.keys(counts).filter((c) => !onKeyboard(c) && !SYMBOLS.includes(c))
@@ -118,7 +118,7 @@ export function Heatmap({ play }: { play: Play }) {
         </label>
         <label><span>{t('Keyboard')}</span>
           <select value={settings.layout} onChange={(e) => setSettings({ layout: e.target.value })}>
-            <option value="auto">{t('Auto ({name})', { name: LAYOUTS[layoutFor(favouriteLang())].name })}</option>
+            <option value="auto">{t('Auto ({name})', { name: LAYOUTS[layoutFor(textLang())].name })}</option>
             {Object.values(LAYOUTS).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
         </label>

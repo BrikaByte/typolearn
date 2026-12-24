@@ -5,7 +5,7 @@ import { DIFFICULTIES, type Exercise } from '../content/types.ts'
 import { useData } from '../stats/store.ts'
 import type { Play } from './App.tsx'
 import { Icon } from './Icon.tsx'
-import { useT } from './i18n.ts'
+import { cap, useT } from './i18n.ts'
 import { playExercise, playQuick } from './launch.ts'
 import { LevelControl } from './LevelControl.tsx'
 
@@ -30,7 +30,7 @@ export function ExerciseBrowser({ kind, play }: { kind: 'prompt' | 'linux'; play
       <span>{t(label)}</span>
       <select value={f[key]} onChange={(e) => setF({ ...f, [key]: e.target.value })}>
         <option value="">{t('All')}</option>
-        {options.map((o) => <option key={o}>{t(o)}</option>)}
+        {options.map((o) => <option key={o} value={o}>{cap(t(o))}</option>)}
       </select>
     </label>
   )
@@ -45,7 +45,8 @@ export function ExerciseBrowser({ kind, play }: { kind: 'prompt' | 'linux'; play
       <div className="filters">
         {select('topic', 'Topic', topics)}
         {select('difficulty', 'Difficulty', [...DIFFICULTIES])}
-        {select('length', 'Length', ['Short', 'Medium', 'Long'])}
+        {select('length', 'Length', ['short', 'medium', 'long'].filter((l) => items.some((e) => lengthOf(e) === l)))}
+        {(f.topic || f.difficulty || f.length) && <button className="ghost" onClick={() => setF({ topic: '', difficulty: '', length: '' })}>{t('Clear filters')}</button>}
         <span className="muted small filters-count">{t('{shown} of {total} · {done} done', { shown: list.length, total: items.length, done: items.filter((e) => done.has(e.id)).length })}</span>
       </div>
       {list.length === 0 && <p className="muted">{t('Nothing matches these filters.')}</p>}
@@ -53,12 +54,12 @@ export function ExerciseBrowser({ kind, play }: { kind: 'prompt' | 'linux'; play
         {list.map((e) => (
           <li key={e.id} className="card">
             <div className="card-head">
-              <h4>{e.title}</h4>
+              <h3>{e.title}</h3>
               {done.has(e.id) && <span className="done-tag" title={t('completed')}><Icon name="check" size={14} /><span className="sr-only">{t('completed')}</span></span>}
             </div>
-            <p className="tags"><span>{e.topic}</span><span className={`lvl lvl-${e.difficulty}`}>{t(e.difficulty)}</span><span>{t(lengthOf(e))} · {t('{n} lines', { n: e.text.split('\n').length })}</span></p>
+            <p className="tags"><span>{t(e.topic)}</span><span className={`lvl lvl-${e.difficulty}`}>{cap(t(e.difficulty))}</span><span>{cap(t(lengthOf(e)))} · {t('{n} lines', { n: e.text.split('\n').length })}</span></p>
             <pre className={`preview${kind === 'linux' ? ' mono' : ''}`} dir="ltr" aria-hidden>{e.text.split('\n').slice(0, 3).join('\n')}</pre>
-            <div className="row"><button className="primary" onClick={() => playExercise(play, e, kind)}>{t('Type it')}</button></div>
+            <div className="row"><button onClick={() => playExercise(play, e, kind)}>{t('Type it')}</button></div>
           </li>
         ))}
       </ul>

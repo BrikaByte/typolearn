@@ -19,7 +19,8 @@ function favourite(keys: (k: string) => boolean, fallback: string) {
   for (const s of getData().sessions) if (keys(s.lang)) counts[s.lang] = (counts[s.lang] ?? 0) + 1
   return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? fallback
 }
-export const favouriteLang = () => favourite((l) => l in LANGUAGES, 'en')
+/** Language of anything the app picks for you: the one chosen in Settings. Pickers still offer the others. */
+export const textLang = () => { const l = getData().settings.uiLang; return l in LANGUAGES ? l : 'en' }
 export const favouriteCode = () => favourite((l) => l.startsWith('code:') && l !== 'code:bash', 'code:python').slice(5) as CodeLang
 
 /** Plays a book from `offset`, then continues passage after passage. */
@@ -52,11 +53,10 @@ function pickAt<T extends { id: string; difficulty: Difficulty }>(items: T[], le
   return cands[Math.floor(Math.random() * cands.length)] ?? items[0]
 }
 
-/** Something to type in `cat` at the current adaptive level. Read on every call, so a level change applies to the next run. */
-export function quickRun(cat: LevelCategory, lastId?: string): Run | null {
+/** Something to type in `cat` at the current adaptive level, in `lang` for books and words. Read on every call, so a level change applies to the next run. */
+export function quickRun(cat: LevelCategory, lastId?: string, lang = textLang()): Run | null {
   const level = levelOf(cat)
   if (cat === 'words') {
-    const lang = favouriteLang()
     const { punctuation, numbers, capitals } = getData().settings
     const text = randomWords(lang, 50, { punctuation, numbers, capitals }, Math.random, level)
     return text ? wordsRun(text, lang, level, tt('{n} random words', { n: 50 })) : null
@@ -68,7 +68,6 @@ export function quickRun(cat: LevelCategory, lastId?: string): Run | null {
     const a = pickAt(ALGORITHMS.filter((x) => x.code[lang]), level, lastId)
     return a ? algoRun(a, lang) : null
   }
-  const lang = favouriteLang()
   const books = BOOKS.filter((b) => b.lang === lang)
   const b = pickAt(books.length ? books : BOOKS, level, lastId)
   return b ? bookRun(b, getData().bookProgress[b.id] ?? 0, getData().settings.length) : null
@@ -77,10 +76,10 @@ export function quickRun(cat: LevelCategory, lastId?: string): Run | null {
 const runId = (r: Run) => r.book?.id ?? r.algoId ?? r.exerciseId
 
 /** Starts adaptive practice in a category; Next keeps picking at the (possibly new) level. */
-export function playQuick(play: Play, cat: LevelCategory) {
-  let cur = quickRun(cat)
+export function playQuick(play: Play, cat: LevelCategory, lang?: string) {
+  let cur = quickRun(cat, undefined, lang)
   if (!cur) return
-  play(cur, () => (cur = quickRun(cat, cur ? runId(cur) : undefined)))
+  play(cur, () => (cur = quickRun(cat, cur ? runId(cur) : undefined, lang)))
 }
 
 /** Plays random words from one stream, so Next — and a timed run's appended text — continue the same stream. */
@@ -95,7 +94,8 @@ export function playWords(play: Play, lang: string, difficulty: Difficulty, coun
 /** A drill of one word a session got wrong, repeated so there is enough to type. */
 export function playWordDrill(play: Play, word: string, lang: string) {
   const text = Array(6).fill(word).join(' ')
-  play(wordsRun(text, lang, estimateDifficulty(text), tt('Word drill: {word}', { word })))
+  // 'drill', not 'words': one word over and over must not set a Words record or level.
+  play({ ...wordsRun(text, lang, estimateDifficulty(text), tt('Word drill: {word}', { word })), mode: 'drill' })
 }
 
 /** Plays one exercise; Next moves on to adaptive picks in the same category. */

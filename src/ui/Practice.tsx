@@ -8,7 +8,8 @@ import { CODE_LANGS, LANGUAGES, type CodeLang } from '../content/types.ts'
 import { buildDrill, CATEGORY_LABELS, DRILL_SIZE, recommendLevel, topWords, weakest, weaknessScorer } from '../stats/analysis.ts'
 import { getData, useData } from '../stats/store.ts'
 import type { Play } from './App.tsx'
-import { useT } from './i18n.ts'
+import { cap, useT } from './i18n.ts'
+import { textLang } from './launch.ts'
 
 const show = (k: string) => k.replace(/ /g, '␣').replace(/\n/g, '↵').replace(/\t/g, '⇥')
 
@@ -18,8 +19,7 @@ export function Practice({ play }: { play: Play }) {
   const t = useT()
   const { profiles, sessions } = useData()
   const options = [...Object.keys(LANGUAGES), ...(Object.keys(CODE_LANGS) as CodeLang[]).map((l) => `code:${l}`)]
-  const mostUsed = Object.entries(profiles).filter(([k]) => options.includes(k)).sort((a, b) => b[1].sessions - a[1].sessions)[0]?.[0]
-  const [lang, setLang] = useState(mostUsed ?? 'en')
+  const [lang, setLang] = useState(textLang)
   const code = lang.startsWith('code:') ? (lang.slice(5) as CodeLang) : undefined
   const profile = profiles[lang]
   const mine = sessions.filter((s) => s.lang === lang)
@@ -57,6 +57,9 @@ export function Practice({ play }: { play: Play }) {
   const before = mine.slice(-20, -10)
   const trend = (k: 'wpm' | 'acc') => (before.length ? avg(recent.map((s) => s[k])) - avg(before.map((s) => s[k])) : null)
 
+  const dWpm = Math.round(trend('wpm') ?? 0)
+  const dAcc = Math.round((trend('acc') ?? 0) * 10) / 10
+
   return (
     <section aria-labelledby="practice-h">
       <h2 id="practice-h">{t('Smart drills')}</h2>
@@ -64,7 +67,7 @@ export function Practice({ play }: { play: Play }) {
       <div className="filters">
         <label><span>{t('Practise')}</span>
           <select value={lang} onChange={(e) => setLang(e.target.value)}>
-            {options.map((o) => <option key={o} value={o}>{o.startsWith('code:') ? CODE_LANGS[o.slice(5) as CodeLang] : LANGUAGES[o].name}{profiles[o] ? ' •' : ''}</option>)}
+            {options.map((o) => <option key={o} value={o}>{o.startsWith('code:') ? CODE_LANGS[o.slice(5) as CodeLang] : LANGUAGES[o].name}</option>)}
           </select>
         </label>
       </div>
@@ -72,7 +75,7 @@ export function Practice({ play }: { play: Play }) {
       <div className="practice-actions">
         <button className="primary big-btn" onClick={() => play(drill(), drill)} disabled={!words.length}>{t('Start {name} drill', { name: label })}</button>
         {suggestion && <button onClick={() => play(suggestion.run())}>{t('Recommended: {title}', { title: suggestion.title })}</button>}
-        <span className="muted">{t('Suggested level:')} <b className={`lvl lvl-${level}`}>{t(level)}</b></span>
+        <span className="muted">{t('Suggested level:')} <b className={`lvl lvl-${level}`}>{cap(t(level))}</b></span>
       </div>
 
       {!profile ? (
@@ -86,14 +89,12 @@ export function Practice({ play }: { play: Play }) {
         </div>
       )}
       {trend('wpm') !== null && (
-        <p className="muted">{t('Last 10 vs previous 10: {wpm}, {acc}', { wpm: fmtDelta(trend('wpm')!, ` ${t('wpm')}`), acc: fmtDelta(trend('acc')!, `% ${t('accuracy')}`) })}</p>
+        <p className="muted">{t('Your last 10 compared with the 10 before: {speed}, {accuracy}.', { speed: dWpm ? t(dWpm > 0 ? '{n} wpm faster' : '{n} wpm slower', { n: Math.abs(dWpm) }) : t('the same speed'), accuracy: dAcc ? t(dAcc > 0 ? '{n} points more accurate' : '{n} points less accurate', { n: Math.abs(dAcc) }) : t('the same accuracy') })}</p>
       )}
       {code && <p className="muted small">{t('Code drills cover brackets, operators, semicolons and {words}… keywords.', { words: [...KEYWORDS[code]].slice(0, 4).join(', ') })}</p>}
     </section>
   )
 }
-
-const fmtDelta = (d: number, unit: string) => `${d >= 0 ? '+' : '−'}${Math.abs(d).toFixed(1)}${unit}`
 
 function Weak({ title, items, lang }: { title: string; items: [string, number][]; lang?: string }) {
   const t = useT()
@@ -103,8 +104,8 @@ function Weak({ title, items, lang }: { title: string; items: [string, number][]
       {items.length === 0 ? <p className="muted small">{t('Nothing yet')}</p> : (
         <ul className="chips">
           {items.map(([k, rate]) => (
-            <li key={k} className="chip" dir="auto" lang={lang} title={rate ? t('~{n}% missed', { n: Math.round(rate * 100) }) : undefined}>
-              {k}{rate > 0 && <small> {Math.round(rate * 100)}%</small>}
+            <li key={k} className="chip" dir="auto" lang={lang} >
+              {k}{rate > 0 && <small> {t('{n}% missed', { n: Math.round(rate * 100) })}</small>}
             </li>
           ))}
         </ul>

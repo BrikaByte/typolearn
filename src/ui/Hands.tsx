@@ -1,5 +1,6 @@
 // The Academy stage: an SVG keyboard with two hands resting on the home row, seen from above.
-// The hands are a flat 2D illustration: shapes from handRig.ts, placed and animated here. Every
+// Each hand is one continuous outline (palm and digits in a single path, from handRig.ts) with a wash of
+// each finger's colour over it, and it fades out towards the wrist. Every
 // fingertip and each hand is a critically damped spring, stepped in one requestAnimationFrame loop
 // that writes path data straight to the DOM (no React render per frame). A finger slides to its key
 // and bends to press it (its neighbours twitch with it), and the whole hand follows a reach far
@@ -10,12 +11,12 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import type { Assist } from '../content/academy.ts'
 import { HOME_IDS, FINGER_NAMES, type Finger, type Key, type Layout } from '../content/keyboards.ts'
 import { useT } from './i18n.ts'
-import { BONES, THUMB_W, digit, fitReach, palm, reach, type Pt } from './handRig.ts'
+import { BONES, THUMB_W, digit, fitReach, knuckles, palm, reach, type Pt } from './handRig.ts'
 
 const U = 40 // key pitch in SVG units
 const GAP = 4
 const W = 600
-const H = 340
+const H = 350
 
 const PAD = 9 // keyboard case around the keys
 const CAP_SIDE = 6 // visible front of a keycap below its top face
@@ -71,8 +72,8 @@ function geometry(layout: Layout): Geo {
     // little inside the index knuckle, so the two thumbs sit side by side without touching.
     const [ix, iy] = knuckle[side === 'l' ? 'li' : 'ri'], m = side === 'l' ? 1 : -1
     const space = rects.get('space')!
-    knuckle[`th${side}`] = [ix - 16 * m, iy + 84]
-    knuckle[`tt${side}`] = [Math.min(Math.max(ix + 30 * m, space.x + 20), space.x + space.w - 20), space.cy - 6]
+    knuckle[`th${side}`] = [ix - 8 * m, iy + 84]
+    knuckle[`tt${side}`] = [Math.min(Math.max(ix + 36 * m, space.x + 20), space.x + space.w - 20), space.cy - 6]
   }
   return { rects, knuckle }
 }
@@ -150,6 +151,7 @@ function Hands({ geo, goals, on, press, scores, faded }: {
         const [ax, ay] = [x + off[0] - piv[0], y + off[1] - piv[1]], c = Math.cos(rot), s = Math.sin(rot)
         return [piv[0] + ax * c - ay * s, piv[1] + ax * s + ay * c]
       }
+      let body = ''
       SLOTS[side].forEach((slot, j) => {
         const f = slot[1], thumb = f === 't'
         const [sx, sy] = M.tip[slot]
@@ -161,15 +163,17 @@ function Hands({ geo, goals, on, press, scores, faded }: {
         const K = place(geo.knuckle[thumb ? `th${side}` : slot])
         const bone = thumb ? null : BONES[f as keyof typeof BONES]
         const dg = digit(K, T, thumb ? THUMB_W : bone!.w, bone?.L ?? null, thumb ? -3 * m : 0, thumb ? 3 * m : 0)
+        body += dg.outline
         set(slot + 'f', 'd', dg.outline)
+        set(slot + 'g', 'x1', T[0].toFixed(1)); set(slot + 'g', 'y1', T[1].toFixed(1)); set(slot + 'g', 'x2', K[0].toFixed(1)); set(slot + 'g', 'y2', K[1].toFixed(1))
         set(slot + 'n', 'd', dg.nail)
         set(slot + 'c', 'd', dg.joints)
         set(slot + 't', 'x', T[0].toFixed(1))
         set(slot + 't', 'y', (T[1] - 30).toFixed(1))
       })
-      const pl = palm(m, SIDE_FINGERS[side].map((f) => place(geo.knuckle[f])))
-      set(side + 'palm', 'd', pl)
-      set(side + 'clip', 'd', 'M-9999 -9999H9999V9999H-9999Z' + pl) // fingers show only outside the palm
+      const ks = SIDE_FINGERS[side].map((f) => place(geo.knuckle[f]))
+      set(side + 'body', 'd', body + palm(m, ks))
+      set(side + 'marks', 'd', knuckles(ks))
     }
   }
 
@@ -228,24 +232,26 @@ function Hands({ geo, goals, on, press, scores, faded }: {
     const f = slotFinger(s), score = s[1] === 't' ? undefined : scores?.[f]
     return (
       <g key={s} className={`finger${on.has(s) ? ' on' : ''}`} style={{ '--fc': fingerVar(f), ...(score !== undefined && { '--fill': `${15 + score * 0.7}%` }) } as React.CSSProperties}>
-        <path className="digit" ref={ref(s + 'f')} />
+        <linearGradient id={`g${s}${uid}`} gradientUnits="userSpaceOnUse" ref={ref(s + 'g')}><stop offset=".12" /><stop offset=".95" className="end" /></linearGradient>
+        <path className="digit" fill={`url(#g${s}${uid})`} ref={ref(s + 'f')} />
         <path className="joint" ref={ref(s + 'c')} />
         <path className="nail" ref={ref(s + 'n')} />
         {score !== undefined && <text className="score" textAnchor="middle" ref={ref(s + 't')}>{score}</text>}
       </g>
     )
   }
-  // Digits are clipped to outside the palm so they grow out of its edge; the palm's outline covers the seam.
   const hand = (side: Side) => (
     <g key={side} className="hand">
-      <clipPath id={`c${side}${uid}`}><path clipRule="evenodd" ref={ref(side + 'clip')} /></clipPath>
-      <g clipPath={`url(#c${side}${uid})`}>{SLOTS[side].map(digitEl)}</g>
-      <path className="palm" ref={ref(side + 'palm')} />
+      <path className="body" ref={ref(side + 'body')} />
+      <path className="joint" ref={ref(side + 'marks')} />
+      {SLOTS[side].map(digitEl)}
     </g>
   )
 
   return (
-    <g className={`hands${faded ? ' faded' : ''}`} aria-hidden ref={(el) => { loop.current.svg = el }}>
+    <g className={`hands${faded ? ' faded' : ''}`} aria-hidden mask={`url(#fade${uid})`} ref={(el) => { loop.current.svg = el }}>
+      <linearGradient id={`fadeg${uid}`} gradientUnits="userSpaceOnUse" x1={0} y1={H - 90} x2={0} y2={H}><stop stopColor="#fff" /><stop offset="1" stopColor="#000" /></linearGradient>
+      <mask id={`fade${uid}`} maskUnits="userSpaceOnUse" x={-W} y={-H} width={3 * W} height={2 * H}><rect x={-W} y={-H} width={3 * W} height={2 * H} fill={`url(#fadeg${uid})`} /></mask>
       {hand('l')}{hand('r')}
     </g>
   )
@@ -281,7 +287,7 @@ export function KeyStage({ layout, target, assist = 'full', hit, spaceHand = 'r'
     : undefined
   const tapper = hit ? geo.rects.get(hit.id)?.key.finger : undefined
 
-  const center = (r: Rect): Pt => [r.cx, r.cy]
+  const center = (r: Rect): Pt => [r.cx, r.cy + 8] // just below the letter, so the key stays readable
   const goals = ((): Goals => {
     const g = { hand: {}, tip: {} } as Goals
     const modGoal = !scores && assist === 'full' && modKey ? geo.rects.get(modKey.key.id) : undefined

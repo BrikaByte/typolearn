@@ -1,10 +1,10 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { createSession, elapsed, finish, input, pause, resume, stats, type Session } from '../engine/session.ts'
+import { createSession, elapsed, finish, input, pause, paceAt, resume, stats, type Session } from '../engine/session.ts'
 import { applyRules } from '../engine/rules.ts'
 import { direction, extendGraphemes, graphemes, matches } from '../engine/text.ts'
-import type { Run } from '../content/runs.ts'
+import { textKey, type Run } from '../content/runs.ts'
 import { keyFor, pickLayout } from '../content/keyboards.ts'
-import { setSettings, useData } from '../stats/store.ts'
+import { getData, setSettings, useData } from '../stats/store.ts'
 import { Icon } from './Icon.tsx'
 import { KeyStage } from './Hands.tsx'
 import { highlight } from './highlight.ts'
@@ -49,9 +49,14 @@ export function TypingTest({ run, onFinish, onRestart, onExit, more, aside }: Pr
   const boxRef = useRef<HTMLDivElement>(null)
   const textRef = useRef<HTMLDivElement>(null)
   const caretRef = useRef<HTMLDivElement>(null)
+  const ghostRef = useRef<HTMLDivElement>(null)
+  const [best] = useState(() => { const g = getData().ghosts[textKey(run) ?? '']; return Array.isArray(g?.pace) ? g : undefined })
   const shown = useRef<string[]>([])
   const [focused, setFocused] = useState(true)
   const [mouseMoved, setMouseMoved] = useState(false)
+  const [caps, setCaps] = useState(false)
+  const [held, setHeld] = useState(false) // paused by you, not because the page lost focus
+  const [size, setSize] = useState('')
   const [tickAt, tick] = useState(0)
   const dir = run.code ? 'ltr' : direction(text)
   const block = !!run.code || !!run.multiline // keeps line breaks: Tab indents, Enter can auto-indent
@@ -61,6 +66,7 @@ export function TypingTest({ run, onFinish, onRestart, onExit, more, aside }: Pr
   const fixed = !!run.daily || !!run.academy // set by the run: no mode bar, its own time limit
   const limitMs = fixed ? (run.timeLimit ?? 0) * 1000 : settings.testMode === 'time' ? settings.duration * 1000 : 0
   const stream = !fixed && settings.testMode === 'time' && !!more
+  const ghost = settings.ghost && !stream ? best : undefined
 
   // Rendered once per text; typing only flips classes on the spans that changed (see layout effect).
   // Appending keeps the old elements and only creates the new tail, so a long timed run stays linear.
@@ -101,6 +107,7 @@ export function TypingTest({ run, onFinish, onRestart, onExit, more, aside }: Pr
     }
     const next = input(prev, typed, performance.now())
     if (next === prev) return
+    setHeld(false) // typing resumes
     const last = next.log[next.log.length - 1]
     if (settings.sound !== 'off' && next.log.length > prev.log.length) keySound(settings.sound, last.ok, settings.volume)
     setMouseMoved(false)
@@ -112,11 +119,20 @@ export function TypingTest({ run, onFinish, onRestart, onExit, more, aside }: Pr
     sync()
   }
 
+  // Time away from the text is not typing time: leaving pauses, coming back resumes, unless you paused it yourself.
+  const leave = () => setSession((s) => (s.startedAt === null || s.pausedAt !== null || s.endedAt !== null ? s : pause(s, performance.now())))
+  const comeBack = () => { if (!held) setSession((s) => (s.pausedAt === null ? s : resume(s, performance.now()))) }
+  const togglePause = () => {
+    setHeld(!held)
+    if (held) setSession((s) => resume(s, performance.now()))
+    else leave()
+  }
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    const now = performance.now()
+    setCaps(e.getModifierState('CapsLock'))
     if (e.key === 'Escape') {
       e.preventDefault()
-      setSession((s) => (s.pausedAt !== null ? resume(s, now) : pause(s, now)))
+      if (session.startedAt !== null) togglePause()
     } else if (e.key === 'Enter' && e.shiftKey) {
       e.preventDefault()
       onRestart()
@@ -166,7 +182,29 @@ export function TypingTest({ run, onFinish, onRestart, onExit, more, aside }: Pr
     caret.style.setProperty('--w', `${Math.max(r.width, 8)}px`)
     const lh = parseFloat(getComputedStyle(textRef.current!).lineHeight) || r.height
     box.scrollTop = Math.max(0, y - lh * (block ? 4 : 1)) // keep the current line near the top
-  }, [session.typed, target, dir, block, settings.caret, settings.fontSize, settings.font])
+  }, [session.typed, target, dir, block, settings.caret, settings.fontSize, settings.font, size])
+
+  // The second caret: where your fastest run on this text was at this moment.
+  useLayoutEffect(() => {
+    const el = ghostRef.current
+    if (!el || !ghost) return
+    const at = paceAt(ghost.pace, elapsed(session, performance.now()))
+    const r = at < Math.min(target.length, ghost.pace.length * 5) ? textRef.current!.children[at].getClientRects()[0] : undefined
+    el.hidden = !r || session.startedAt === null
+    if (!r) return
+    const box = boxRef.current!, b = box.getBoundingClientRect(), y = `${r.top - b.top + box.scrollTop}px`
+    el.style.transition = el.style.top === y ? '' : 'none' // jump to a new line, glide along one
+    el.style.top = y
+    el.style.height = `${r.height}px`
+    el.style.transform = `translateX(${(dir === 'rtl' ? r.right : r.left) - b.left}px)`
+  }, [tickAt, session, ghost, target, dir, size])
+
+  // The text wraps again when the window or its font changes: put the caret back on its letter.
+  useEffect(() => {
+    const watch = new ResizeObserver(([e]) => setSize(`${e.contentRect.width}x${e.contentRect.height}`))
+    watch.observe(textRef.current!)
+    return () => watch.disconnect()
+  }, [])
 
   // Timed tests never run out of text: append the next passage shortly before the end.
   useEffect(() => {
@@ -196,25 +234,14 @@ export function TypingTest({ run, onFinish, onRestart, onExit, more, aside }: Pr
     if (session.endedAt !== null) onFinish(session)
   }, [session.endedAt]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A hidden tab is not typing time: pause on the way out, resume on the way back.
-  // autoPaused keeps a manual Escape pause paused.
-  const autoPaused = useRef(false)
   useEffect(() => {
     const onVisibility = () => {
-      const s = ref.current
-      if (document.hidden) {
-        if (s.startedAt !== null && s.pausedAt === null && s.endedAt === null) {
-          autoPaused.current = true
-          setSession((x) => pause(x, performance.now()))
-        }
-      } else if (autoPaused.current) {
-        autoPaused.current = false
-        setSession((x) => resume(x, performance.now()))
-      }
+      if (document.hidden) leave()
+      else if (document.activeElement === inputRef.current) comeBack()
     }
     document.addEventListener('visibilitychange', onVisibility)
     return () => document.removeEventListener('visibilitychange', onVisibility)
-  }, [])
+  }, [held]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Distraction-free: hide chrome while typing; moving the mouse brings it back.
   useEffect(() => {
@@ -244,7 +271,7 @@ export function TypingTest({ run, onFinish, onRestart, onExit, more, aside }: Pr
   const clock = limitMs ? Math.max(0, Math.ceil((limitMs - st.elapsedMs) / 1000)) : secs
   // Timed runs show the clock draining, not the typed-text share.
   const bar = limitMs ? Math.max(0, 1 - st.elapsedMs / limitMs) : st.progress
-  const paused = session.pausedAt !== null
+  const paused = held && session.pausedAt !== null
   const notStarted = session.startedAt === null
   const nextKey = session.typed.length < target.length ? keyOf(target[session.typed.length]) : undefined
   const setMode = (patch: Parameters<typeof setSettings>[0]) => (setSettings(patch), inputRef.current?.focus())
@@ -254,10 +281,13 @@ export function TypingTest({ run, onFinish, onRestart, onExit, more, aside }: Pr
       <header className="test-meta fade-when-typing">
         <div className="test-title" dir="auto">{t(run.title)}</div>
         {run.subtitle && <div className="test-sub" dir="auto">{t(run.subtitle)}</div>}
+        {ghost && <div className="test-sub">{t('The faint caret replays your {n} wpm run', { n: Math.round(ghost.wpm) })}</div>}
       </header>
 
-      {notStarted && !fixed && (
-        <div className="mode-bar fade-when-typing" role="group" aria-label={t('Test length')}>
+      {/* Keeps its place once you start, so the text does not jump under your eyes. */}
+      <div className="mode-slot">
+      {!fixed && (
+        <div className="mode-bar fade-when-typing" role="group" aria-label={t('Test length')} style={{ visibility: notStarted ? undefined : 'hidden' }}>
           <button className={settings.testMode === 'passage' ? 'on' : ''} aria-pressed={settings.testMode === 'passage'}
             onMouseDown={(e) => e.preventDefault()} onClick={() => setMode({ testMode: 'passage' })}>{t('text')}</button>
           <span className="mode-sep" aria-hidden />
@@ -275,7 +305,9 @@ export function TypingTest({ run, onFinish, onRestart, onExit, more, aside }: Pr
           </label>
         </div>
       )}
-      {run.timeLimit && notStarted && <p className="mode-note fade-when-typing"><Icon name="clock" size={14} /> {t('Finish within {time}. The clock starts on your first key.', { time: `${Math.floor(run.timeLimit / 60)}:${String(run.timeLimit % 60).padStart(2, '0')}` })}</p>}
+      {run.timeLimit && <p className="mode-note fade-when-typing" style={{ visibility: notStarted ? undefined : 'hidden' }}><Icon name="clock" size={14} /> {t('Finish within {time}. The clock starts on your first key.', { time: `${Math.floor(run.timeLimit / 60)}:${String(run.timeLimit % 60).padStart(2, '0')}` })}</p>}
+      {caps && (!notStarted || (fixed && !run.timeLimit)) && <p className="caps" role="status">{t('Caps Lock is on')}</p>}
+      </div>
 
       <div className="live" aria-live="off">
         <span title={t('words per minute')}><b>{Math.round(st.wpm)}</b> {t('wpm')}</span>
@@ -291,9 +323,10 @@ export function TypingTest({ run, onFinish, onRestart, onExit, more, aside }: Pr
         className={`words-box ${run.code ? 'code' : block ? 'prose block' : 'prose'} ${dir} err-${settings.errorStyle}${focused ? '' : ' blurred'}`}
         dir={dir}
         lang={run.code ? 'en' : run.lang}
-        onMouseDown={(e) => (e.preventDefault(), inputRef.current?.focus())}
+        onMouseDown={(e) => { e.preventDefault(); if (paused) togglePause(); inputRef.current?.focus() }}
       >
         <div ref={caretRef} className={`caret caret-${settings.caret}${settings.smoothCaret ? ' smooth' : ''}${running ? '' : ' idle'}`} aria-hidden />
+        {ghost && <div ref={ghostRef} className="caret ghost-caret" hidden aria-hidden />}
         <Words spans={spans} innerRef={textRef} />
         {!focused && !paused && <div className="overlay">{t('Click or press any key to continue')}</div>}
         {paused && (
@@ -324,17 +357,21 @@ export function TypingTest({ run, onFinish, onRestart, onExit, more, aside }: Pr
         onInput={(e) => !(e.nativeEvent as InputEvent).isComposing && sync()}
         onCompositionEnd={sync}
         onKeyDown={onKeyDown}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        onKeyUp={(e) => setCaps(e.getModifierState('CapsLock'))}
+        onPaste={(e) => e.preventDefault()}
+        onDrop={(e) => e.preventDefault()}
+        onFocus={() => { setFocused(true); comeBack() }}
+        onBlur={() => { setFocused(false); leave() }}
       />
 
       <div className="test-actions fade-when-typing">
-        <button className="ghost" onClick={onExit}><Icon name="back" size={16} /> {t('Back')}</button>
         <button className="ghost" onClick={onRestart} title={t('Restart (Shift+Enter)')}><Icon name="restart" size={16} /> {t('Restart')}</button>
-        <button className="ghost" onClick={() => setSession((s) => (paused ? resume(s, performance.now()) : pause(s, performance.now())))} disabled={notStarted} title={t('Pause (Esc)')}>
+        <button className="ghost" onClick={() => { togglePause(); if (paused) inputRef.current?.focus() }} disabled={notStarted} title={t('Pause (Esc)')}>
           <Icon name={paused ? 'play' : 'pause'} size={16} /> {paused ? t('Resume') : t('Pause')}
         </button>
+        <button className="ghost" onClick={onExit}><Icon name="back" size={16} /> {t('Back')}</button>
       </div>
+      <p className="touch-hint">{t('Tap the text to show the controls')}</p>
       <p className="keys-hint fade-when-typing">
         <kbd>Esc</kbd> {t('pause')} · <kbd>Shift</kbd>+<kbd>Enter</kbd> {t('restart')}{block ? <> · <kbd>Tab</kbd> {t('indent')}</> : <> · <kbd>Tab</kbd> {t('then')} <kbd>Enter</kbd> {t('restart')}</>}
       </p>

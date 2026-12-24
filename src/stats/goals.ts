@@ -32,10 +32,12 @@ export function minutesByDay(sessions: SessionRecord[]): Map<string, number> {
 /** Consecutive days meeting the daily goal, counting today only once it is met. */
 export function streak(sessions: SessionRecord[], goalMin: number, now = Date.now()): number {
   const m = minutesByDay(sessions)
-  const met = (t: number) => (m.get(dayKey(t)) ?? 0) >= goalMin
-  let t = met(now) ? now : now - DAY
+  const met = (d: Date) => (m.get(dayKey(d.getTime())) ?? -1) >= goalMin // -1: a day without typing never counts, even at goal 0
+  const d = new Date(now)
+  d.setHours(12, 0, 0, 0) // step by calendar day: a clock change makes a day 23 or 25 hours long
+  if (!met(d)) d.setDate(d.getDate() - 1)
   let n = 0
-  while (met(t)) n++, (t -= DAY)
+  while (met(d)) n++, d.setDate(d.getDate() - 1)
   return n
 }
 
@@ -74,10 +76,10 @@ const challengeCache = new WeakMap<SessionRecord[], { key: string; rows: Challen
 export function challenges(sessions: SessionRecord[], now = Date.now()): ChallengeRow[] {
   const today = dayKey(now)
   const week = startOfWeek(now)
-  const key = `${Math.floor(now / DAY)}|${week}`
+  const key = `${today}|${week}`
   const hit = challengeCache.get(sessions)
   if (hit?.key === key) return hit.rows
-  const daily = DAILY[Math.floor(now / DAY) % DAILY.length]
+  const daily = DAILY[(Date.parse(today) / DAY) % DAILY.length] // changes at local midnight, with the day it counts
   const weekly = WEEKLY[Math.floor(week / (7 * DAY)) % WEEKLY.length]
   const todays = sessions.filter((s) => dayKey(s.at) === today)
   const weeks = sessions.filter((s) => s.at >= week)
@@ -106,7 +108,7 @@ const best = (d: Data) => d.totals.best
 
 export const ACHIEVEMENTS: Achievement[] = [
   { id: 'first', title: 'First words', detail: 'Complete your first session', test: (d) => d.sessions.length > 0 },
-  { id: 'wpm40', title: 'Steady hands', detail: 'Reach 40 wpm on a complete passage', test: (d) => best(d) >= 40 },
+  { id: 'wpm40', title: 'Steady hands', detail: 'Reach 40 wpm', test: (d) => best(d) >= 40 },
   { id: 'wpm60', title: 'Fluent', detail: 'Reach 60 wpm', test: (d) => best(d) >= 60 },
   { id: 'wpm80', title: 'Swift', detail: 'Reach 80 wpm', test: (d) => best(d) >= 80 },
   { id: 'wpm100', title: 'Triple digits', detail: 'Reach 100 wpm', test: (d) => best(d) >= 100 },

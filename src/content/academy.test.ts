@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { HOME_IDS, keyFor, LAYOUTS } from './keyboards.ts'
-import { LESSON_IDS, lessonsFor, shadowSequence } from './academy.ts'
+import { academyLang, LESSON_IDS, lessonsFor, shadowSequence } from './academy.ts'
 import { adaptAssist, fingerCounts, mastery, stars } from '../stats/academy.ts'
 
 const seeded = (s = 1) => () => ((s = (s * 16807) % 2147483647) / 2147483647)
@@ -74,4 +74,12 @@ test('shadow sequences grow with the streak and stay on the layout', () => {
     }
     assert.ok(shadowSequence(layout, 4, 0, seeded(2)).length >= 10)
   }
+})
+
+test('lessons are in the chosen language, whatever Latin keyboard is used', () => {
+  assert.equal(academyLang('azerty', 'en'), 'en')
+  assert.equal(academyLang('qwerty', 'es'), 'es')
+  assert.equal(academyLang('arabic', 'ar'), 'ar')
+  assert.equal(academyLang('arabic', 'fr'), 'ar') // Arabic keys cannot type French, nor QWERTY Arabic
+  assert.equal(academyLang('qwerty', 'ar'), 'en')
 })

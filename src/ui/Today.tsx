@@ -8,13 +8,13 @@ import type { LevelCategory } from '../stats/levels.ts'
 import { getData, setSettings, useData } from '../stats/store.ts'
 import type { Play } from './App.tsx'
 import { Icon, type IconName } from './Icon.tsx'
-import { useT } from './i18n.ts'
-import { favouriteLang, playBook, playQuick } from './launch.ts'
+import { cap, locale, useT } from './i18n.ts'
+import { textLang, playBook, playQuick } from './launch.ts'
 import { Bar } from './Bar.tsx'
 
 const QUICK: [LevelCategory, string, IconName][] = [['book', 'Books', 'book'], ['words', 'Words', 'words'], ['code', 'Code', 'code'], ['prompt', 'Prompts', 'prompt'], ['linux', 'Linux & Bash', 'terminal']]
 const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-const shortDate = (d: string, opts: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, opts)
+const shortDate = (d: string, opts: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00`).toLocaleDateString(locale(), opts)
 
 export function Today({ play, go }: { play: Play; go: (path: string) => void }) {
   const d = useData()
@@ -23,9 +23,11 @@ export function Today({ play, go }: { play: Play; go: (path: string) => void }) 
   const today = dayKey(Date.now())
   const [date, setDate] = useState(today)
   const days = useMemo(() => Array.from({ length: 14 }, (_, i) => dayKey(Date.now() - i * 86400000)), [])
-  const bookLang = settings.dailyLang === 'auto' ? favouriteLang() : settings.dailyLang
-  const list = useMemo(() => dailyChallenges(date, bookLang), [date, bookLang])
   const results = daily[date] ?? {}
+  // A finished book challenge stays the passage you typed, even if you have changed language since.
+  const typedLang = results.book && sessions.find((s) => s.at === results.book.at)?.lang
+  const bookLang = typedLang ?? (settings.dailyLang === 'auto' ? textLang() : settings.dailyLang)
+  const list = useMemo(() => dailyChallenges(date, bookLang), [date, bookLang])
   const doneCount = list.filter((c) => results[c.slot]).length
   const minutes = minutesByDay(sessions).get(today) ?? 0
   const goalStreak = streak(sessions, settings.dailyGoalMinutes)
@@ -47,6 +49,34 @@ export function Today({ play, go }: { play: Play; go: (path: string) => void }) 
       return null
     })
   }
+
+  const cards = (
+    <ul className="daily">
+      {list.map((c) => {
+        const r = results[c.slot]
+        const best = bestBySlot(c.slot)
+        return (
+          <li key={c.slot} className={`card daily-card${r ? ' done' : ''}`}>
+            <div className="card-head">
+              <span className="kicker">{t(c.label)}</span>
+              {r && <span className="done-tag"><Icon name="check" size={14} /> {t('{wpm} wpm', { wpm: Math.round(r.wpm) })} · {Math.round(r.acc)}%{r.timed ? ` · ${t('in time')}` : ''}</span>}
+            </div>
+            <h3 className="daily-title" dir="auto">{c.run.title}</h3>
+            <p className="tags">
+              <span className={`lvl lvl-${c.run.difficulty}`}>{cap(t(c.run.difficulty ?? ''))}</span>
+              <span>{t('{n} chars', { n: [...c.run.text].length })}</span>
+            </p>
+            {c.run.subtitle && <p className="muted small" dir="auto">{c.run.subtitle}</p>}
+            {best > 0 && <p className="muted small">{t('Your best in this slot: {wpm} wpm', { wpm: Math.round(best) })}</p>}
+            <div className="row">
+              <button onClick={() => start(c, false)}>{r ? t('Again') : t('Start')}</button>
+              <button onClick={() => start(c, true)} title={t('Finish before the clock runs out')}><Icon name="clock" size={14} /> {t('Beat {time}', { time: fmtTime(c.limit) })}</button>
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  )
 
   return (
     <section aria-labelledby="today-h" className="today">
@@ -90,7 +120,6 @@ export function Today({ play, go }: { play: Play; go: (path: string) => void }) 
             </p>
           </div>
           <div className="row">
-            <button onClick={() => go('academy/drills')}><Icon name="drills" size={16} /> {t('Drill weak keys')}</button>
             {resume && resumeAt > 0 ? (
               <button className="primary" onClick={() => playBook(play, resume, resumeAt)}><Icon name="play" size={14} /> {t('Continue')} <bdi>{resume.title}</bdi></button>
             ) : nextChallenge ? (
@@ -98,6 +127,7 @@ export function Today({ play, go }: { play: Play; go: (path: string) => void }) 
             ) : (
               <button className="primary" onClick={() => playQuick(play, 'book')}><Icon name="play" size={14} /> {t('Type a passage')}</button>
             )}
+            <button onClick={() => go('academy/drills')}><Icon name="drills" size={16} /> {t('Drill weak keys')}</button>
           </div>
         </header>
       )}
@@ -110,17 +140,17 @@ export function Today({ play, go }: { play: Play; go: (path: string) => void }) 
             <button className="quick-btn" onClick={() => playQuick(play, cat)}>
               <Icon name={icon} size={20} />
               <span>{t(label)}</span>
-              <small className={`lvl lvl-${levels[cat]?.level ?? 'beginner'}`}>{t(levels[cat]?.level ?? 'beginner')}</small>
+              <small className={`lvl lvl-${levels[cat]?.level ?? 'beginner'}`}>{cap(t(levels[cat]?.level ?? 'beginner'))}</small>
             </button>
           </li>
         ))}
       </ul>
 
       <div className="daily-head">
-        <h2 className="section-h">{t('Challenge of the day')}</h2>
-        <span className="muted small">
+        <h2 className="section-h">{date === today ? t('Challenge of the day') : t('Challenges for {date}', { date: shortDate(date, { weekday: 'long', month: 'long', day: 'numeric' }) })}</h2>
+        {doneCount < 4 && <span className="muted small">
           {t('{done} of 4 done', { done: doneCount })}{challengeStreak > 0 && <>, {t('{n}-day streak', { n: challengeStreak })}</>}
-        </span>
+        </span>}
         <label className="daily-date">
           <span className="sr-only">{t('Day')}</span>
           <select value={date} onChange={(e) => setDate(e.target.value)}>
@@ -130,35 +160,21 @@ export function Today({ play, go }: { play: Play; go: (path: string) => void }) 
           </select>
         </label>
       </div>
-      <ul className="daily">
-        {list.map((c) => {
-          const r = results[c.slot]
-          const best = bestBySlot(c.slot)
-          return (
-            <li key={c.slot} className={`card daily-card${r ? ' done' : ''}`}>
-              <div className="card-head">
-                <span className="kicker">{c.label}</span>
-                {r && <span className="done-tag"><Icon name="check" size={14} /> {Math.round(r.wpm)} wpm · {Math.round(r.acc)}%{r.timed ? ' · in time' : ''}</span>}
-              </div>
-              <h3 className="daily-title" dir="auto">{c.run.title}</h3>
-              <p className="tags">
-                <span className={`lvl lvl-${c.run.difficulty}`}>{t(c.run.difficulty ?? '')}</span>
-                <span>{t('{n} chars', { n: [...c.run.text].length })}</span>
-              </p>
-              {c.run.subtitle && <p className="muted small" dir="auto">{c.run.subtitle}</p>}
-              {best > 0 && <p className="muted small">{t('Your best in this slot: {wpm} wpm', { wpm: Math.round(best) })}</p>}
-              <div className="row">
-                <button onClick={() => start(c, false)}>{r ? t('Again') : t('Start')}</button>
-                <button onClick={() => start(c, true)} title={t('Finish before the clock runs out')} aria-label={t('Timed: finish in {time}', { time: fmtTime(c.limit) })}><Icon name="clock" size={14} /> {fmtTime(c.limit)}</button>
-              </div>
-            </li>
-          )
-        })}
-      </ul>
+      {doneCount === 4 ? (
+        <>
+          <div className="card all-done">
+            <p><b>{t('All four done.')}</b>{challengeStreak > 0 && <> {t('{n}-day streak', { n: challengeStreak })}.</>}{date === today && <span className="muted"> {t('New ones tomorrow.')}</span>}</p>
+            <ul>
+              {list.map((c) => <li key={c.slot}><span className="muted small">{t(c.label)}</span><bdi>{c.run.title}</bdi><span>{t('{wpm} wpm', { wpm: Math.round(results[c.slot].wpm) })}</span></li>)}
+            </ul>
+          </div>
+          <details className="more"><summary>{t('Type them again')}</summary>{cards}</details>
+        </>
+      ) : cards}
 
       <h2 className="section-h">{t('Goals')}</h2>
       <div className="goals">
-        <Bar label={t('Today: {done} of {goal} min', { done: Math.round(minutes), goal: settings.dailyGoalMinutes })} value={minutes} goal={settings.dailyGoalMinutes} />
+        <Bar label={t('Minutes today')} value={minutes} goal={settings.dailyGoalMinutes} />
         {challenges(sessions).map((c) => <Bar key={c.id} label={`${t(c.period)}: ${t(c.text)}`} value={c.value} goal={c.goal} />)}
       </div>
     </section>

@@ -29,6 +29,10 @@ export interface Run {
   academy?: AcademyRun
 }
 
+/** Names a text that can come up again, so runs on it can be compared. Random words and lessons have none. */
+export const textKey = (r: Run): string | undefined =>
+  r.book ? `${r.book.id}:${r.book.start}-${r.book.end}` : r.algoId || r.exerciseId ? `${r.algoId ?? r.exerciseId}:${r.lang}` : undefined
+
 const preparedCache = new WeakMap<Book, string>()
 export const prepared = (b: Book) => {
   let text = preparedCache.get(b)

@@ -21,6 +21,13 @@ test('adaptive level ignores sessions before a change and at other levels', () =
   assert.equal(adapt(s, 'code', runs(WINDOW, 30, 80, 'intermediate' as never, 200)), 'beginner')
 })
 
+test('arrowing through the levels is one change, and automatic changes always count', () => {
+  const auto = withLevel(undefined, 'intermediate', true, 100)
+  const picked = withLevel(withLevel(auto, 'advanced', false, 200), 'expert', false, 300)
+  assert.deepEqual([picked.level, picked.history.map((h) => h.level)], ['expert', ['intermediate', 'expert']])
+  assert.equal(withLevel(picked, 'beginner', false, 100_000).history.length, 3)
+})
+
 test('daily challenges are deterministic per date and differ between days', () => {
   const a = dailyChallenges('2026-12-13', 'en'), b = dailyChallenges('2026-12-13', 'en'), c = dailyChallenges('2026-12-14', 'en')
   assert.deepEqual(a.map((x) => x.run.text), b.map((x) => x.run.text))

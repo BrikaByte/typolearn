@@ -16,13 +16,20 @@
     <meta property="og:site_name" content="Typolearn" />
     <meta property="og:title" content="Typolearn — Type faster. Learn more." />
     <meta property="og:description" content="Practise typing on real books, code, Claude prompts and shell commands, and learn something from every passage." />
-    <meta property="og:image" content="/og-image.png" />
+    <meta property="og:image" content="https://rayenmnif.github.io/typolearn/og-image.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Typolearn — Type faster. Learn more." />
     <meta name="twitter:description" content="Practise typing on real books, code, Claude prompts and shell commands, and learn something from every passage." />
+    <script>
+      // The saved theme before the first paint, so light themes do not flash dark. Same rule as firstVisit() in store.ts.
+      try {
+        const saved = localStorage.getItem('speedtypo:v1')
+        document.documentElement.dataset.theme = saved ? /"theme":"(\w+)"/.exec(saved)?.[1] ?? 'midnight' : matchMedia('(prefers-color-scheme: light)').matches ? 'paper' : 'midnight'
+      } catch { /* storage blocked: the default theme */ }
+    </script>
     <style>
-      /* Shown until React mounts; matches the default midnight theme. */
-      .boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: .9rem; background: #12161f; color: #949aa8; font: 15px system-ui, sans-serif; }
+      /* Shown until React mounts, in the saved theme. */
+      .boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: .9rem; background: var(--bg, #12161f); color: var(--muted, #949aa8); font: 15px system-ui, sans-serif; }
       .boot svg { animation: boot 1s ease-in-out infinite alternate; }
       @keyframes boot { to { opacity: .55; } }
       @media (prefers-reduced-motion: reduce) { .boot svg { animation: none; } }
@@ -31,7 +38,7 @@
   <body>
     <div id="root">
       <div class="boot" role="status">
-        <svg width="48" height="48" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#f2cf5b"/><path d="M11.5 8v11a3 3 0 0 0 3 3H16M8 12.5h7.5M19.5 22H25" fill="none" stroke="#12161f" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg width="48" height="48" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" style="fill:var(--accent, #f2cf5b)"/><path d="M11.5 8v11a3 3 0 0 0 3 3H16M8 12.5h7.5M19.5 22H25" fill="none" style="stroke:var(--on-accent, #12161f)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>Loading Typolearn…</span>
       </div>
     </div>

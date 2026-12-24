@@ -18,7 +18,9 @@ export interface Lesson {
   id: string
   stage: number // 1-6
   title: string
+  /** English text with {placeholders}: translate with `lessonDetail` */
   detail: string
+  vars?: Record<string, string>
   /** characters this lesson introduces (shown as key caps) */
   keys: string[]
   goal: { acc: number; wpm: number }
@@ -26,8 +28,10 @@ export interface Lesson {
   text: (rand?: () => number) => string
 }
 
-/** Language whose words fill the word and sentence lessons on each layout. */
-export const ACADEMY_LANG: Record<string, string> = { qwerty: 'en', azerty: 'fr', qwertz: 'de', arabic: 'ar' }
+/** Language each layout is made for. */
+const ACADEMY_LANG: Record<string, string> = { qwerty: 'en', azerty: 'fr', qwertz: 'de', arabic: 'ar' }
+/** Language of the word and sentence lessons: yours, unless the layout is for the other script. */
+export const academyLang = (layoutId: string, lang: string) => ((layoutId === 'arabic') === (lang === 'ar') ? lang : ACADEMY_LANG[layoutId] ?? 'en')
 
 const LETTER = /^\p{L}$/u
 const PUNCT = [',', '.', ';', ':', '?', '!', "'", '-', '،', '؛', '؟']
@@ -81,8 +85,7 @@ function passage(lang: string, size: number, rand: () => number): string {
   return full.slice(a, z).trim()
 }
 
-export function lessonsFor(layout: Layout): Lesson[] {
-  const lang = ACADEMY_LANG[layout.id] ?? 'en'
+export function lessonsFor(layout: Layout, lang = ACADEMY_LANG[layout.id] ?? 'en'): Lesson[] {
   const keys = layout.rows.flat()
   const byId = new Map(keys.map((k) => [k.id, k]))
   const base = (k: Key) => k.chars[0]
@@ -107,17 +110,17 @@ export function lessonsFor(layout: Layout): Lesson[] {
 
   const lessons: Omit<Lesson, 'stage'>[][] = [
     [
-      { id: 's1-left', title: 'Left hand home', detail: `Rest your left fingers on ${leftHome.join(' ')}. Feel the bump under your index.`, keys: leftHome, goal: accuracy, text: (r = Math.random) => keyDrill(leftHome, r) },
-      { id: 's1-right', title: 'Right hand home', detail: `Rest your right fingers on ${rightHome.join(' ')}. The other bump is under your right index.`, keys: rightHome, goal: accuracy, text: (r = Math.random) => keyDrill(rightHome, r) },
+      { id: 's1-left', title: 'Left hand home', detail: 'Rest your left fingers on {keys}. Feel the bump under your index.', vars: { keys: leftHome.join(' ') }, keys: leftHome, goal: accuracy, text: (r = Math.random) => keyDrill(leftHome, r) },
+      { id: 's1-right', title: 'Right hand home', detail: 'Rest your right fingers on {keys}. The other bump is under your right index.', vars: { keys: rightHome.join(' ') }, keys: rightHome, goal: accuracy, text: (r = Math.random) => keyDrill(rightHome, r) },
       { id: 's1-both', title: 'Both hands and space', detail: 'Both hands on the home row; either thumb taps space.', keys: [...leftHome, ...rightHome, ' '], goal: accuracy, text: (r = Math.random) => keyDrill([...leftHome, ...rightHome], r, 80, []) },
-      { id: 's1-reach', title: 'Index reach', detail: `Your index fingers slide inward to ${reach.join(' and ')}, then come back home.`, keys: reach, goal: accuracy, text: (r = Math.random) => keyDrill([...reach, home('li'), home('ri')], r, 70, reach) },
+      { id: 's1-reach', title: 'Index reach', detail: 'Your index fingers slide inward to {keys}, then come back home.', vars: { keys: reach.join(' ') }, keys: reach, goal: accuracy, text: (r = Math.random) => keyDrill([...reach, home('li'), home('ri')], r, 70, reach) },
     ],
     FINGER_ORDER.map((f) => {
       const own = keys.filter((k) => k.finger === f && /^[123]-/.test(k.id) && LETTER.test(base(k) ?? '')).map(base)
       const h = home(f)
       const set = [...new Set([h, ...own])]
       return {
-        id: `s2-${f}`, title: FINGER_TITLES[f], detail: `Your ${FINGER_TITLES[f].toLowerCase()} covers ${set.join(' ')}. Reach, press, return to ${h}.`, keys: set, goal: accuracy,
+        id: `s2-${f}`, title: FINGER_TITLES[f], detail: '{title}: {keys}. Reach, press, return to {home}.', vars: { keys: set.join(' '), home: String(h) }, keys: set, goal: accuracy,
         text: (r = Math.random) => [...set.filter((k) => k !== h).map((k) => `${h}${k}${h}`), keyDrill(set, r, 50, [])].join(' '),
       }
     }),
@@ -125,7 +128,7 @@ export function lessonsFor(layout: Layout): Lesson[] {
       { id: 's3-top', title: 'Top row', detail: 'Reach up from the home row and come back after every key.', keys: letters(1), goal: accuracy, text: (r = Math.random) => keyDrill([...letters(1), ...leftHome.slice(3), ...rightHome.slice(0, 1)], r, 80, []) },
       { id: 's3-bottom', title: 'Bottom row', detail: 'Curl your fingers down; keep your wrists still.', keys: letters(3), goal: accuracy, text: (r = Math.random) => keyDrill([...letters(3), ...leftHome.slice(3), ...rightHome.slice(0, 1)], r, 80, []) },
       { id: 's3-numbers', title: 'Number row', detail: 'The longest reach. Same fingers as the letters below each number.', keys: [...'1234567890'], goal: accuracy, text: (r = Math.random) => keyDrill([...'1234567890'], r, 60, []) },
-      { id: 's3-punct', title: 'Punctuation', detail: `Mostly your right hand: ${punct.join(' ')}`, keys: punct, goal: accuracy, text: (r = Math.random) => wordsWith(lang, homeLetters, 12, r).map((w) => w + (r() < 0.6 ? pick(punct, r) : '')).join(' ') },
+      { id: 's3-punct', title: 'Punctuation', detail: 'Mostly your right hand: {keys}', vars: { keys: punct.join(' ') }, keys: punct, goal: accuracy, text: (r = Math.random) => wordsWith(lang, homeLetters, 12, r).map((w) => w + (r() < 0.6 ? pick(punct, r) : '')).join(' ') },
     ],
     [
       { id: 's4-home', title: 'Home-row words', detail: 'Real words using only the home row.', keys: [...homeLetters], goal: { acc: 93, wpm: 10 }, text: (r = Math.random) => words(homeLetters, 14, r) },
@@ -156,8 +159,7 @@ export const stagePassed = (passed: (id: string) => boolean, stage: number) => L
 export const SHADOW_LEVELS = ['Home row', 'All rows', 'Words and punctuation', 'Sentences']
 
 /** A Shadow Mode sequence: grows with `extra` (rounds won in a row), like a memory game. */
-export function shadowSequence(layout: Layout, level: number, extra: number, rand: () => number = Math.random): string {
-  const lang = ACADEMY_LANG[layout.id] ?? 'en'
+export function shadowSequence(layout: Layout, level: number, extra: number, rand: () => number = Math.random, lang = ACADEMY_LANG[layout.id] ?? 'en'): string {
   const lettersOf = (rows: number[]) => rows.flatMap((r) => layout.rows[r].map((k) => k.chars[0]).filter((c) => c && LETTER.test(c)))
   const groups = (ks: string[], n: number) => Array.from({ length: n }, () => pick(ks, rand)).join('').replace(/(.{4})(?=.)/gu, '$1 ')
   if (level <= 1) return groups(lettersOf([2]), 4 + extra)

@@ -63,6 +63,18 @@ export function direction(s: string): 'rtl' | 'ltr' {
   return first && RTL_SCRIPT.test(first) ? 'rtl' : 'ltr'
 }
 
+/** The fullest sentence short enough to read at a glance, if the passage has one that stands on its own. */
+export function lineToKeep(text: string, lang: string): string | undefined {
+  const abbreviated = /(?<!\p{L})(Mrs?|Ms|Dr|St|MM|Mme|Mlle|Sra?|Hr|Fr|\p{Lu})\.$/u // the segmenter also splits after "Mr."
+  const count = (s: string, c: RegExp) => s.match(c)?.length ?? 0
+  return [...new Intl.Segmenter(lang, { granularity: 'sentence' }).segment(text)].map((s) => s.segment.trim())
+    .filter((s, i, all) => s.length >= 40 && s.length <= 180 && /[.!?…؟]["'”’»)]*$/.test(s)
+      && /^["'“„«‘¿¡]*[^\P{L}\p{Ll}]/u.test(s) && !abbreviated.test(s) && !abbreviated.test(all[i - 1] ?? '')
+      && !/[.!?…»] [—–]/u.test(s) // two speakers
+      && count(s, /["“”„]/g) % 2 === 0 && count(s, /«/g) === count(s, /»/g))
+    .sort((a, b) => b.length - a.length)[0]
+}
+
 /** Split prepared prose into [start, end) at sentence boundaries, at least `size` chars long. */
 export function chunk(text: string, offset: number, size: number, lang?: string): [number, number] {
   if (offset >= text.length) offset = 0

@@ -1,16 +1,16 @@
 // Personal-best history, derived from the session list (old records count too).
 import type { Mode } from '../content/runs.ts'
-import type { SessionRecord } from './store.ts'
+import { isRanked, type SessionRecord } from './store.ts'
 
 export const pbKey = (s: Pick<SessionRecord, 'mode' | 'lang'>) => `${s.mode}|${s.lang}`
 
 export interface PbEvent { at: number; key: string; mode: Mode; lang: string; wpm: number; acc: number; prev: number }
 
-/** Every completed session that beat the previous best for its mode and language, oldest first. */
+/** Every ranked session that beat the previous best for its mode and language, oldest first. */
 export function pbHistory(sessions: SessionRecord[]): PbEvent[] {
   const best = new Map<string, number>()
   return sessions
-    .filter((s) => s.complete)
+    .filter(isRanked)
     .slice()
     .sort((a, b) => a.at - b.at)
     .flatMap((s) => {

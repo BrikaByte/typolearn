@@ -4,7 +4,8 @@ import { CODE_LANGS, LANGUAGES, type CodeLang } from '../content/types.ts'
 import { direction, prepareText } from '../engine/text.ts'
 import { getData, MAX_CUSTOM_TEXT, update, useData } from '../stats/store.ts'
 import type { Play } from './App.tsx'
-import { useT } from './i18n.ts'
+import { Choice } from './Choice.tsx'
+import { locale, useT } from './i18n.ts'
 
 // shortcut: "auto" only tells Arabic-script text from Latin text; pick the language explicitly for per-language stats.
 const detect = (text: string) => (direction(text) === 'rtl' ? 'ar' : 'en')
@@ -54,12 +55,9 @@ export function Custom({ play }: { play: Play }) {
       <div className="filters">
         <div className="filter-group">
           <span id="custom-kind">{t('Treat as')}</span>
-          <div className="seg" role="radiogroup" aria-labelledby="custom-kind">
-            {([['prose', 'Prose', 'one flowing paragraph'], ['formatted', 'Formatted', 'keep line breaks and indentation'], ['code', 'Code', 'keep whitespace, highlight syntax']] as const).map(([k, l, hint]) => (
-              <button key={k} role="radio" aria-checked={kind === k} className={kind === k ? 'on' : ''} title={t(hint)}
-                onClick={() => set({ code: k === 'code', multiline: k === 'formatted', lang: k === 'code' ? 'python' : custom.code ? 'auto' : custom.lang })}>{t(l)}</button>
-            ))}
-          </div>
+          <Choice aria-labelledby="custom-kind" options={[['prose', t('Prose')], ['formatted', t('Formatted')], ['code', t('Code')]] as const} value={kind}
+            onPick={(k) => set({ code: k === 'code', multiline: k === 'formatted', lang: k === 'code' ? 'python' : custom.code ? 'auto' : custom.lang })}
+            attrs={(k) => ({ title: t({ prose: 'one flowing paragraph', formatted: 'keep line breaks and indentation', code: 'keep whitespace, highlight syntax' }[k]) })} />
         </div>
         <label><span>{t('Language')}</span>
           {custom.code ? (
@@ -86,10 +84,10 @@ export function Custom({ play }: { play: Play }) {
         aria-label={t('Text to practise')}
         placeholder={t('Paste or type text here…')}
       />
+      {draft.length >= MAX_CUSTOM_TEXT && <p className="muted small custom-limit" role="status">{t('Only the first {n} characters were kept.', { n: MAX_CUSTOM_TEXT.toLocaleString(locale()) })}</p>}
       <div className="row">
         <button className="primary" onClick={start} disabled={!text}>{t('Start')}</button>
-        {text && <span className="muted">{t('{n} characters · estimated {level}', { n: [...text].length, level: t(level) })}</span>}
-        {draft.length >= MAX_CUSTOM_TEXT && <span className="muted">· {t('{n} character limit', { n: MAX_CUSTOM_TEXT.toLocaleString() })}</span>}
+        {text && <span className="muted">{t('{n} characters · estimated {level}', { n: [...text].length.toLocaleString(locale()), level: t(level) })}</span>}
       </div>
     </section>
   )

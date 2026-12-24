@@ -41,7 +41,8 @@ function offline(): Plugin {
           `    }).catch(() => caches.match(INDEX).then((r) => r || Response.error())))`,
           `    return`,
           `  }`,
-          `  e.respondWith(caches.match(req).then((r) => r || fetch(req)))`,
+          // A host that answers with Vary: Origin would otherwise never match its own precached files.
+          `  e.respondWith(caches.match(req, { ignoreVary: true }).then((r) => r || fetch(req)))`,
           `})`,
         ].join('\n'),
       })

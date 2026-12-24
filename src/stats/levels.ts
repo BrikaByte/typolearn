@@ -44,7 +44,10 @@ export function adapt(state: LevelState, cat: LevelCategory, sessions: { at: num
   return null
 }
 
+/** Arrow keys pass through every level on the way to one, so picks within a minute of each other count as one. */
 export const withLevel = (state: LevelState | undefined, level: Difficulty, auto: boolean, now = Date.now()): LevelState => {
   const s = state ?? initialLevel()
-  return { level, changedAt: now, history: [...s.history, { at: now, level, auto }].slice(-50) }
+  const last = s.history.at(-1)
+  const past = !auto && last && !last.auto && now - last.at < 60000 ? s.history.slice(0, -1) : s.history
+  return { level, changedAt: now, history: [...past, { at: now, level, auto }].slice(-50) }
 }
