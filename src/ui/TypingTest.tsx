@@ -1,12 +1,12 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createSession, elapsed, finish, input, pause, paceAt, resume, stats, type Session } from '../engine/session.ts'
-import { applyRules } from '../engine/rules.ts'
+import { applyRules, lockEnd } from '../engine/rules.ts'
 import { direction, extendGraphemes, graphemes, matches } from '../engine/text.ts'
 import { textKey, type Run } from '../content/runs.ts'
 import { keyFor, pickLayout } from '../content/keyboards.ts'
 import { getData, setSettings, useData } from '../stats/store.ts'
 import { Icon } from './Icon.tsx'
-import { KeyStage } from './Hands.tsx'
+import { KeyStage, reducedMotion } from './Hands.tsx'
 import { highlight } from './highlight.ts'
 import { useT } from './i18n.ts'
 import { keySound } from './sound.ts'
@@ -50,6 +50,8 @@ export function TypingTest({ run, onFinish, onRestart, onExit, more, aside }: Pr
   const textRef = useRef<HTMLDivElement>(null)
   const caretRef = useRef<HTMLDivElement>(null)
   const ghostRef = useRef<HTMLDivElement>(null)
+  const lockRef = useRef<HTMLDivElement>(null)
+  const lockAnim = useRef<Animation>(undefined)
   const [best] = useState(() => { const g = getData().ghosts[textKey(run) ?? '']; return Array.isArray(g?.pace) ? g : undefined })
   const shown = useRef<string[]>([])
   const [focused, setFocused] = useState(true)
@@ -87,6 +89,33 @@ export function TypingTest({ run, onFinish, onRestart, onExit, more, aside }: Pr
     return next
   }, [target, tokens])
 
+  /** Marks the last word of `typed`: a quick underline when it locks, a padlock and a shake when Backspace runs into it. */
+  const markWord = (typed: string[], refused: boolean) => {
+    const playing = lockAnim.current?.playState === 'running' && lockAnim.current.id === 'refused'
+    if (playing && refused) return // a held Backspace must not restart it on every repeat
+    let end = typed.length
+    while (end > 0 && /\s/.test(typed[end - 1])) end--
+    let start = end
+    while (start > 0 && !/\s/.test(typed[start - 1])) start--
+    const letters = [...textRef.current!.children].slice(start, end)
+    const last = letters.at(-1)?.getBoundingClientRect(), el = lockRef.current!
+    if (!last) return
+    const line = letters.map((l) => l.getBoundingClientRect()).filter((r) => r.top === last.top)
+    const box = boxRef.current!, b = box.getBoundingClientRect(), left = Math.min(...line.map((r) => r.left))
+    Object.assign(el.style, {
+      left: `${left - b.left}px`, top: `${last.top - b.top + box.scrollTop}px`,
+      width: `${Math.max(...line.map((r) => r.right)) - left}px`, height: `${last.height}px`,
+    })
+    el.classList.toggle('refused', refused)
+    lockAnim.current?.cancel()
+    const calm = reducedMotion()
+    lockAnim.current = refused
+      ? el.animate([{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }], { duration: 900, id: 'refused' })
+      : el.animate([{ opacity: 0.9, clipPath: calm ? 'none' : dir === 'rtl' ? 'inset(0 0 0 100%)' : 'inset(0 100% 0 0)' }, { opacity: 0.9, clipPath: 'inset(0)', offset: 0.45 }, { opacity: 0, clipPath: 'inset(0)' }], { duration: 420, easing: 'ease-out' })
+    if (refused && !calm) for (const l of letters)
+      l.animate([0, -3, 3, -2, 2, 0].map((x) => ({ position: 'relative', left: `${x}px` })), { duration: 280 })
+  }
+
   const sync = () => {
     const el = inputRef.current!
     const prev = ref.current
@@ -96,11 +125,13 @@ export function TypingTest({ run, onFinish, onRestart, onExit, more, aside }: Pr
       typed = typed.slice(0, target.length)
       el.value = typed.join('')
     }
-    const ruled = applyRules(prev.typed, typed, target, settings.stopOnError, settings.confidence)
+    const deleting = typed.length < prev.typed.length
+    const ruled = applyRules(prev.typed, typed, target, settings.stopOnError, settings.backspace)
     typed = ruled.typed
     if (ruled.blocked) {
       el.value = typed.join('')
-      if (!settings.reduceMotion) boxRef.current?.animate(
+      if (deleting) { if (typed.length === prev.typed.length) markWord(typed, true) }
+      else if (!reducedMotion()) boxRef.current?.animate(
         [{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }],
         { duration: 120 },
       )
@@ -112,6 +143,8 @@ export function TypingTest({ run, onFinish, onRestart, onExit, more, aside }: Pr
     if (settings.sound !== 'off' && next.log.length > prev.log.length) keySound(settings.sound, last.ok, settings.volume)
     setMouseMoved(false)
     setSession(next)
+    const n = typed.length
+    if (settings.backspace === 'on' && n > prev.typed.length && /\s/.test(typed[n - 1]) && prev.typed.length > 0 && !/\s/.test(prev.typed.at(-1)!) && lockEnd(typed, target) === n) markWord(typed, false)
   }
 
   const insert = (text: string) => {
@@ -327,6 +360,7 @@ export function TypingTest({ run, onFinish, onRestart, onExit, more, aside }: Pr
       >
         <div ref={caretRef} className={`caret caret-${settings.caret}${settings.smoothCaret ? ' smooth' : ''}${running ? '' : ' idle'}`} aria-hidden />
         {ghost && <div ref={ghostRef} className="caret ghost-caret" hidden aria-hidden />}
+        <div ref={lockRef} className="word-lock" aria-hidden><Icon name="lock" size={13} /></div>
         <Words spans={spans} innerRef={textRef} />
         {!focused && !paused && <div className="overlay">{t('Click or press any key to continue')}</div>}
         {paused && (

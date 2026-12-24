@@ -41,6 +41,23 @@ export function playList<T>(play: Play, items: T[], i: number, toRun: (t: T) => 
   play(toRun(items[at]), () => (++at < items.length ? toRun(items[at]) : null))
 }
 
+let lastRandom: unknown // kept between presses, so Random never opens the text you just had
+/** Plays `items` in random order: each one once before any comes back, for as long as you press Next. */
+export function playRandom<T>(play: Play, items: T[], toRun: (t: T) => Run) {
+  let bag: T[] = []
+  const next = () => {
+    if (!bag.length) {
+      bag = [...items]
+      for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]] }
+      if (bag.at(-1) === lastRandom) bag.unshift(bag.pop()!) // not the same one twice in a row
+    }
+    const item = bag.pop()!
+    lastRandom = item
+    return toRun(item)
+  }
+  if (items.length) play(next(), next)
+}
+
 /** Random item at `level` (nearest level if none), avoiding the one just typed and preferring unfinished ones. */
 function pickAt<T extends { id: string; difficulty: Difficulty }>(items: T[], level: Difficulty, lastId?: string): T | undefined {
   const done = new Set(getData().sessions.filter((s) => s.complete).map((s) => s.contentId))

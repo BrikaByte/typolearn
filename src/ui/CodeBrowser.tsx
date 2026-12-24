@@ -6,7 +6,7 @@ import { useData } from '../stats/store.ts'
 import type { Play } from './App.tsx'
 import { Icon } from './Icon.tsx'
 import { cap, useT } from './i18n.ts'
-import { playList, playQuick } from './launch.ts'
+import { playList, playQuick, playRandom } from './launch.ts'
 import { LevelControl } from './LevelControl.tsx'
 
 export function CodeBrowser({ play }: { play: Play }) {
@@ -47,6 +47,7 @@ export function CodeBrowser({ play }: { play: Play }) {
             {DIFFICULTIES.map((d) => <option key={d} value={d}>{cap(t(d))}</option>)}
           </select>
         </label>
+        <button disabled={!list.length} onClick={() => playRandom(play, list, (a) => algoRun(a, lang))}><Icon name="words" size={16} /> {t('Random')}</button>
         {(topic || difficulty) && <button className="ghost" onClick={() => { setTopic(''); setDifficulty('') }}>{t('Clear filters')}</button>}
       </div>
 

@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
 import { BOOKS } from '../content/books.ts'
-import { prepared, type Length } from '../content/runs.ts'
+import { bookRun, prepared, type Length } from '../content/runs.ts'
 import { DIFFICULTIES, LANGUAGES, type Book } from '../content/types.ts'
 import { setSettings, update, useData } from '../stats/store.ts'
 import type { Play } from './App.tsx'
 import { Icon } from './Icon.tsx'
 import { cap, useT } from './i18n.ts'
-import { playBook, playQuick, textLang } from './launch.ts'
+import { playBook, playQuick, playRandom, textLang } from './launch.ts'
 import { LevelControl } from './LevelControl.tsx'
 
 const LENGTHS: [Length, string][] = [['short', 'Short'], ['medium', 'Medium'], ['long', 'Long'], ['full', 'Whole excerpt']]
@@ -56,6 +56,7 @@ export function BookBrowser({ play }: { play: Play }) {
         {select('genre', 'Genre', uniq(inLang.map((b) => b.genre)).map((g) => [g, t(g)]))}
         {select('difficulty', 'Difficulty', DIFFICULTIES.filter((d) => inLang.some((b) => b.difficulty === d)).map((d) => [d, cap(t(d))]))}
         <label className="check"><input type="checkbox" checked={f.marked} onChange={(e) => setF({ ...f, marked: e.target.checked })} /> {t('Bookmarked')}</label>
+        <button disabled={!books.length} onClick={() => playRandom(play, books, (b) => bookRun(b, bookProgress[b.id] ?? 0, settings.length))}><Icon name="words" size={16} /> {t('Random')}</button>
         {(f.lang || f.author || f.genre || f.difficulty || f.marked) && <button className="ghost" onClick={() => setF(NO_FILTER)}>{t('Clear filters')}</button>}
       </div>
       <label className="setting-inline passage-length">

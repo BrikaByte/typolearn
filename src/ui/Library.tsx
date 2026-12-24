@@ -4,13 +4,10 @@ import { Choice } from './Choice.tsx'
 import { CodeBrowser } from './CodeBrowser.tsx'
 import { Custom } from './Custom.tsx'
 import { ExerciseBrowser } from './ExerciseBrowser.tsx'
-import { Icon, type IconName } from './Icon.tsx'
+import { Icon } from './Icon.tsx'
 import { useT } from './i18n.ts'
+import { SHELVES } from './shelves.ts'
 import { WordsBrowser } from './WordsBrowser.tsx'
-
-export const SHELVES: [id: string, label: string, icon: IconName][] = [
-  ['words', 'Words', 'words'], ['books', 'Books', 'book'], ['code', 'Code', 'code'], ['prompts', 'Prompts', 'prompt'], ['shell', 'Linux & Bash', 'terminal'], ['custom', 'Custom', 'custom'],
-]
 
 export function Library({ shelf, go, play }: { shelf: string; go: (shelf: string) => void; play: Play }) {
   const t = useT()

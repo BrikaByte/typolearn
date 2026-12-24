@@ -114,7 +114,7 @@ export function Settings() {
       <h2 className="section-h">{t('Typing sessions')}</h2>
       {pick('testMode', 'End a session when', [['passage', 'The passage is done'], ['time', 'Time runs out']])}
       {pick('stopOnError', 'Stop on error', [['off', 'Off'], ['letter', 'First wrong letter'], ['word', 'End of a wrong word']])}
-      {pick('confidence', 'Backspace', [['off', 'Free'], ['on', 'Not past this word'], ['max', 'Not at all']])}
+      {pick('backspace', 'Backspace', [['on', 'Right words are locked'], ['off', 'Free'], ['max', 'Not at all']])}
       {settings.testMode === 'time' && pick('duration', 'Time limit', [['15', '15s'], ['30', '30s'], ['60', '60s'], ['120', '2 min']], Number)}
       {settings.testMode === 'time' && num('duration', 'Custom time limit', 5, 3600, 'In seconds')}
       {pick('length', 'Passage length', opts('short', 'medium', 'long', 'full'))}

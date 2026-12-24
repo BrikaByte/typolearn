@@ -1,14 +1,15 @@
-import { useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ASSISTS, ASSIST_LABELS, academyLang, keyDrill, lessonsFor, SHADOW_LEVELS, STAGES, type Assist, type Lesson } from '../content/academy.ts'
-import { FINGERS, FINGER_NAMES, keyFor, LAYOUTS, pickLayout, type Finger } from '../content/keyboards.ts'
+import { FINGERS, FINGER_NAMES, keyFor, LAYOUTS, pickLayout, type Finger, type Layout } from '../content/keyboards.ts'
 import type { Run } from '../content/runs.ts'
 import type { Session } from '../engine/session.ts'
+import { graphemes } from '../engine/text.ts'
 import { currentAssist, fingerAcc, mastery, type AcademyData } from '../stats/academy.ts'
 import { weakest, type Counts } from '../stats/analysis.ts'
 import { ACHIEVEMENTS } from '../stats/goals.ts'
 import { getData, setSettings, update, useData } from '../stats/store.ts'
 import type { Play } from './App.tsx'
-import { FingerTag, KeyStage, fingerVar } from './Hands.tsx'
+import { FingerTag, KeyStage, fingerVar, reducedMotion } from './Hands.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 import { Choice } from './Choice.tsx'
 import { tt, useT } from './i18n.ts'
@@ -49,6 +50,30 @@ export function playLesson(play: Play, layoutId: string, id: string) {
   })
 }
 
+export const STEP_MS = 520 // one key per beat when the hands play by themselves
+const WAIT_MS = 900 // half a cycle of the replay while you look for the key
+
+/** Counts beats while `on`; starts again from 0 whenever `key` changes. */
+function useBeat(ms: number, key: unknown, on: boolean) {
+  const [beat, setBeat] = useState({ key, n: 0 })
+  useEffect(() => {
+    if (!on || reducedMotion()) return
+    const id = setInterval(() => setBeat((b) => ({ key, n: b.key === key ? b.n + 1 : 1 })), ms)
+    return () => clearInterval(id)
+  }, [ms, key, on])
+  return on && beat.key === key ? beat.n : 0
+}
+
+/** The hands play the next lesson, key after key, as they do in Shadow Mode. */
+function LessonDemo({ layout, lesson, moving }: { layout: Layout; lesson: Lesson; moving: boolean }) {
+  const t = useT()
+  const find = useMemo(() => keyFor(layout), [layout])
+  const keys = useMemo(() => graphemes(lesson.text()).slice(0, 60).flatMap((c) => find(c) ?? []), [lesson, find])
+  const n = useBeat(STEP_MS, lesson, moving)
+  const now = keys[n % keys.length]
+  return <KeyStage layout={layout} target={now ?? null} hit={now && n ? { id: now.key.id, n, ok: true } : null} label={t('Keyboard: {name}', { name: layout.name })} />
+}
+
 /** Hands, keyboard and hints shown under the text while a lesson runs. */
 export function LessonStage({ run, session }: { run: Run; session: Session }) {
   const t = useT()
@@ -67,6 +92,7 @@ export function LessonStage({ run, session }: { run: Run; session: Session }) {
   const hitKey = last && find(last.typed)
   const prev = i > 0 ? find(session.target[i - 1])?.key.finger : undefined
   const shown = a.assist === 'minimal' ? missKey : tgt
+  const beat = useBeat(WAIT_MS, session.log.length, a.assist !== 'blind' && a.assist !== 'minimal' && session.pausedAt === null)
   return (
     <div className={`lesson-stage assist-${a.assist}`}>
       <div className="lesson-bar">
@@ -74,7 +100,7 @@ export function LessonStage({ run, session }: { run: Run; session: Session }) {
         <span className="assist-tag">{t('{level} assistance', { level: t(a.assist) })}</span>
       </div>
       {a.assist !== 'blind' && (
-        <KeyStage layout={layout} assist={a.assist} target={shown ?? null} spaceHand={prev?.[0] === 'r' ? 'l' : 'r'}
+        <KeyStage layout={layout} assist={a.assist} target={shown ?? null} rest={beat % 2 === 1} spaceHand={prev?.[0] === 'r' ? 'l' : 'r'}
           hit={hitKey && last ? { id: hitKey.key.id, n: session.log.length, ok: last.ok } : null} />
       )}
       <p className="lesson-hint">
@@ -157,7 +183,7 @@ export function Academy({ play, sub, go, shadowView }: { play: Play; sub: string
                 </button>
               </div>
             </div>
-            <KeyStage layout={layout} assist="full" target={find(next.keys[0] ?? '') ?? null} label={t('Keyboard: {name}', { name: layout.name })} />
+            <LessonDemo layout={layout} lesson={next} moving={!d.settings.reduceMotion} />
           </div>
 
           <h2 className="section-h">{t('Learning path')}</h2>

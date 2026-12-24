@@ -48,6 +48,36 @@ echo "Report for \${today}: \${#name} characters in the name"`,
     explanation: 'Double quotes expand variables, single quotes keep everything literal. $(...) captures a command\'s output, and ${#var} is the length of a string.',
     breakdown: [['name="..."', 'no spaces around = in assignments'], ['"$name"', 'expanded inside double quotes'], ["'$name'", 'printed literally'], ['$(date +%Y-%m-%d)', 'command substitution'], ['${#name}', 'string length']],
   },
+  {
+    id: 'sh-basics-5', title: 'Dates and small sums', topic: 'Basics', difficulty: 'beginner',
+    text: `date +%F
+date -d "next friday" +"%A %d %B"
+echo $((7 * 24))
+seq 1 5
+cal`,
+    explanation: 'date prints the current time in any format you like, and GNU date also understands phrases such as "next friday". $((...)) does whole-number arithmetic.',
+    breakdown: [['+%F', 'the date as YYYY-MM-DD'], ['-d "next friday"', 'use this date instead of now (GNU date)'], ['$((7 * 24))', 'arithmetic expansion'], ['seq 1 5', 'the numbers 1 to 5, one per line'], ['cal', 'a calendar of this month']],
+  },
+  {
+    id: 'sh-basics-6', title: 'History and shortcuts', topic: 'Basics', difficulty: 'beginner',
+    text: `history | tail -n 5
+type cd
+type ls
+which bash
+clear`,
+    explanation: 'history lists what you typed before. type says whether a name is a shell builtin, an alias or a program, and which prints where a program is stored.',
+    breakdown: [['tail -n 5', 'only the last five lines'], ['type cd', 'what the shell runs for this name'], ['which bash', 'full path of the program']],
+  },
+  {
+    id: 'sh-basics-7', title: 'Wildcards and braces', topic: 'Basics', difficulty: 'beginner',
+    text: `mkdir -p ~/scratch/names && cd ~/scratch/names
+touch report-{jan,feb,mar}.txt photo{1..3}.jpg
+ls *.txt
+ls photo?.jpg
+echo report-[jf]*`,
+    explanation: 'The shell expands these patterns before the command runs. Braces create names whether or not the files exist; * ? and [ ] only match files that are there.',
+    breakdown: [['{jan,feb,mar}', 'one word for each item'], ['{1..3}', 'a range: 1 2 3'], ['*.txt', 'any name ending in .txt'], ['photo?.jpg', '? is exactly one character'], ['[jf]*', 'starts with j or f']],
+  },
 
   // Files
   {
@@ -88,6 +118,51 @@ du -sh ~/scratch/* | sort -rh | head -n 5
 df -h --output=source,size,used,avail,target /`,
     explanation: 'Create a dated, compressed archive, peek inside without extracting, then find what takes the most space.',
     breakdown: [['tar -czf', 'create, gzip-compress, write to file'], ['-C ~/scratch demo', 'change directory first, so paths in the archive are short'], ['tar -tzf', 'list contents only'], ['du -sh | sort -rh', 'size per entry, largest first'], ['df -h --output=...', 'free space on the root filesystem']],
+  },
+  {
+    id: 'sh-files-5', title: 'Links and paths', topic: 'Files', difficulty: 'intermediate',
+    text: `mkdir -p ~/scratch/links && cd ~/scratch/links
+echo "version 1" > app-1.0.txt
+ln -s app-1.0.txt current.txt
+readlink current.txt
+realpath current.txt
+basename /var/log/syslog.gz .gz
+dirname /var/log/syslog.gz`,
+    explanation: 'A symbolic link is a small file that points to another path. Programs open current.txt and get whichever version the link points to.',
+    breakdown: [['ln -s target name', 'create a symbolic link'], ['readlink', 'print where a link points'], ['realpath', 'the full path with every link resolved'], ['basename path .gz', 'the last part of a path, without the suffix'], ['dirname', 'everything before the last part']],
+  },
+  {
+    id: 'sh-files-6', title: 'Copy, move, rename', topic: 'Files', difficulty: 'beginner',
+    text: `mkdir -p ~/scratch/copies && cd ~/scratch/copies
+echo "draft" > notes.txt
+cp notes.txt notes.bak
+mv -n notes.txt final.txt
+cp -r . ../copies-backup
+ls -l`,
+    explanation: 'cp copies, mv moves or renames. With -n, mv refuses to replace a file that already exists.',
+    breakdown: [['cp notes.txt notes.bak', 'copy to a new name'], ['mv -n', 'move, but never overwrite'], ['cp -r', 'copy a folder with everything in it']],
+  },
+  {
+    id: 'sh-files-7', title: 'Compare two versions', topic: 'Files', difficulty: 'intermediate',
+    text: `mkdir -p ~/scratch/diff && cd ~/scratch/diff
+printf '%s\\n' red green blue > a.txt
+printf '%s\\n' red teal blue > b.txt
+diff -u a.txt b.txt
+cmp a.txt b.txt
+sha256sum a.txt b.txt`,
+    explanation: 'diff shows which lines changed, cmp finds the first differing byte, and a checksum tells you whether two files are identical without reading them.',
+    breakdown: [['printf \'%s\\n\'', 'print each argument on its own line'], ['diff -u', 'unified format, as in Git'], ['sha256sum', 'a fingerprint of the content']],
+  },
+  {
+    id: 'sh-files-8', title: 'Find and act on files', topic: 'Files', difficulty: 'advanced',
+    text: `mkdir -p ~/scratch/logs && cd ~/scratch/logs
+touch -d "40 days ago" old.log
+touch new.log
+find . -name "*.log" -mtime +30 -print
+find . -name "*.log" -size -1k -exec ls -l {} +
+find . -type f -newer old.log -printf "%TY-%Tm-%Td %p\\n"`,
+    explanation: 'find walks a folder and tests every file. Print the matches first, and only add an action once the list is right.',
+    breakdown: [['touch -d "40 days ago"', 'create a file with an older date (GNU touch)'], ['-mtime +30', 'changed more than 30 days ago'], ['-exec ls -l {} +', 'run ls once with all the matches'], ['-newer old.log', 'changed after that file'], ['-printf', 'choose what to print (GNU find)']],
   },
 
   // Text processing
@@ -136,6 +211,60 @@ find src/ -name "*.py.bak" -print0 | xargs -0 ls -l`,
     explanation: 'Rename a function everywhere it is called. -Z and -0 pass file names separated by NUL bytes, so names with spaces are safe. The .bak files let you diff before cleaning up.',
     breakdown: [['grep -rlZ', 'only file names, NUL-separated'], ['xargs -0', 'read NUL-separated arguments'], ['\\b', 'word boundary, so my_old_helper( is left alone'], ['\\(', 'a literal parenthesis in an extended regex'], ['\\ at line end', 'continue the command on the next line']],
   },
+  {
+    id: 'sh-text-6', title: 'cut, tr and paste', topic: 'Text processing', difficulty: 'beginner',
+    text: `cut -d: -f1 /etc/passwd | head -n 5
+echo "Hello World" | tr 'a-z' 'A-Z'
+echo "too    many   spaces" | tr -s ' '
+seq 1 6 | paste -d, - - -`,
+    explanation: 'Three small tools that each do one thing: cut keeps columns, tr replaces or squeezes characters, and paste joins lines side by side.',
+    breakdown: [['cut -d: -f1', 'first field, split on colons'], ["tr 'a-z' 'A-Z'", 'lower case to upper case'], ["tr -s ' '", 'squeeze repeated spaces into one'], ['paste -d, - - -', 'join every three lines with commas']],
+  },
+  {
+    id: 'sh-text-7', title: 'Group and sum with awk', topic: 'Text processing', difficulty: 'expert',
+    text: `awk -F, '
+    NR == 1 { next }
+    {
+        total[$1] += $3
+        count[$1]++
+    }
+    END {
+        for (city in total)
+            printf "%-10s %8.2f %4d\\n", city, total[city] / count[city], count[city]
+    }
+' sales.csv | sort -k2,2nr`,
+    explanation: 'A GROUP BY in one awk program: arrays indexed by the first column collect a sum and a count, and END prints one average per city, sorted from high to low.',
+    breakdown: [['-F,', 'fields are separated by commas'], ['NR == 1 { next }', 'skip the header line'], ['total[$1] += $3', 'add column 3 to the sum for this city'], ['END { ... }', 'runs once, after the last line'], ['%-10s %8.2f', 'left-aligned text, number with two decimals'], ['sort -k2,2nr', 'by column 2, numeric, largest first']],
+  },
+  {
+    id: 'sh-text-8', title: 'Look at the edges of a file', topic: 'Text processing', difficulty: 'beginner',
+    text: `head -n 5 /etc/passwd
+tail -n 5 /etc/passwd
+wc -l /etc/passwd
+nl /etc/hosts
+sort /etc/passwd | head -n 3`,
+    explanation: 'These commands only read, so they are a safe way to get to know a file before you change anything.',
+    breakdown: [['head -n 5', 'the first five lines'], ['tail -n 5', 'the last five lines'], ['wc -l', 'count lines'], ['nl', 'number the lines']],
+  },
+  {
+    id: 'sh-text-9', title: 'Extract with regular expressions', topic: 'Text processing', difficulty: 'intermediate',
+    text: `echo "Call 555-0134 or 555-0199 today" | grep -oE "[0-9]{3}-[0-9]{4}"
+echo "user=ana id=42 role=admin" | grep -oP "id=\\K[0-9]+"
+echo "2026-03-14" | sed -E "s/([0-9]+)-([0-9]+)-([0-9]+)/\\3.\\2.\\1/"`,
+    explanation: 'grep -o prints only the part that matches instead of the whole line. sed can put captured groups back in another order.',
+    breakdown: [['-oE', 'only the match, extended syntax'], ['[0-9]{3}', 'exactly three digits'], ['\\K', 'forget what was matched so far (needs -P)'], ['\\3.\\2.\\1', 'the groups in reverse order']],
+  },
+  {
+    id: 'sh-text-10', title: 'Join two files', topic: 'Text processing', difficulty: 'advanced',
+    text: `mkdir -p ~/scratch/join && cd ~/scratch/join
+printf '1 Ana\\n2 Ben\\n3 Cleo\\n' > people.txt
+printf '1 Tunis\\n3 Paris\\n4 Rome\\n' > cities.txt
+join people.txt cities.txt
+join -a 1 -e "unknown" -o 0,1.2,2.2 people.txt cities.txt
+comm -12 <(cut -d" " -f1 people.txt) <(cut -d" " -f1 cities.txt)`,
+    explanation: 'join matches lines that share a key, like a database join. Both files must be sorted on that key.',
+    breakdown: [['join people.txt cities.txt', 'keep only ids found in both files'], ['-a 1', 'also keep unmatched lines of file 1'], ['-e "unknown"', 'text for a missing value'], ['-o 0,1.2,2.2', 'key, then field 2 of each file'], ['comm -12', 'lines common to both inputs']],
+  },
 
   // Pipes & redirection
   {
@@ -179,6 +308,34 @@ curl -fsS https://example.com/health | grep -q ok && echo healthy`,
     explanation: '&& runs the next command only on success, || only on failure, and ; always. With pipefail, a pipeline fails if any command in it fails, not just the last.',
     breakdown: [['&&', 'run next only if the previous succeeded'], ['||', 'run next only if it failed'], ['$?', 'exit code of the last command (0 = success)'], ['set -o pipefail', 'pipelines report the first failure'], ['curl -fsS', 'fail on HTTP errors, quiet, but still show errors']],
   },
+  {
+    id: 'sh-pipe-5', title: 'xargs and tee', topic: 'Pipes & redirection', difficulty: 'intermediate',
+    text: `find . -name "*.md" -print0 | xargs -0 wc -w
+find . -type f -print0 | xargs -0 -n 1 basename | sort | tee ~/scratch/names.txt | wc -l
+printf '%s\\n' one two three | xargs -I{} echo "item: {}"`,
+    explanation: 'xargs turns lines of input into arguments for another command. With -print0 and -0, names are separated by a null byte, so spaces in file names are safe. tee saves a copy and passes the text on.',
+    breakdown: [['-print0 | xargs -0', 'null-separated names, safe with spaces'], ['-n 1', 'run the command once per item'], ['tee ~/scratch/names.txt', 'write to the file and to the next command'], ['-I{}', 'put each item where {} appears']],
+  },
+  {
+    id: 'sh-pipe-6', title: 'Your first pipe', topic: 'Pipes & redirection', difficulty: 'beginner',
+    text: `ls /etc | wc -l
+ls /etc | sort -r | head -n 5
+echo "one two three" | wc -w
+cat /etc/hosts | grep localhost`,
+    explanation: 'A pipe sends what one command prints into the next one. Small tools joined this way replace many big ones.',
+    breakdown: [['ls /etc | wc -l', 'count the entries in /etc'], ['sort -r', 'reverse order'], ['wc -w', 'count words']],
+  },
+  {
+    id: 'sh-pipe-7', title: 'Find the longest words', topic: 'Pipes & redirection', difficulty: 'intermediate',
+    text: `printf 'the quick brown fox jumps over the lazy dog\\n' \\
+    | tr ' ' '\\n' \\
+    | awk '{ print length($0), $0 }' \\
+    | sort -k1,1nr -k2,2 \\
+    | uniq \\
+    | head -n 3`,
+    explanation: 'A backslash at the end of a line continues the command. Put the sort key in front, sort on it, then keep what you need.',
+    breakdown: [['tr \' \' \'\\n\'', 'one word per line'], ['length($0)', 'length of the whole line'], ['-k1,1nr', 'field 1, as numbers, largest first'], ['-k2,2', 'then alphabetically by field 2']],
+  },
 
   // System
   {
@@ -217,6 +374,48 @@ find /var/log -type f -name "*.log" -size +50M -printf "%s\\t%p\\n" \\
 lsof +L1 2>/dev/null | awk 'NR > 1 { print $2, $1, $NF }' | sort -u`,
     explanation: 'Find what fills a disk without deleting anything. lsof +L1 lists files that were deleted but are still held open, a common cause of "full disk, but du shows little".',
     breakdown: [['du -x', 'stay on one filesystem'], ['2>/dev/null', 'hide permission errors'], ['-printf "%s\\t%p\\n"', 'size in bytes, a tab, then the path'], ['$1 / 1048576', 'bytes to MiB'], ['lsof +L1', 'open files with a link count below 1 (deleted)']],
+  },
+  {
+    id: 'sh-sys-5', title: 'Which machine is this?', topic: 'System', difficulty: 'beginner',
+    text: `uname -sr
+hostname
+uptime
+free -h
+nproc
+echo "$SHELL"`,
+    explanation: 'A quick look at an unfamiliar machine: the kernel, its name, how long it has been up, the memory, the number of processors and your shell.',
+    breakdown: [['uname -sr', 'system name and kernel release'], ['uptime', 'time since boot and load averages'], ['free -h', 'memory in readable units'], ['nproc', 'number of available processors'], ['$SHELL', 'your login shell']],
+  },
+  {
+    id: 'sh-sys-6', title: 'How long has it been up?', topic: 'System', difficulty: 'beginner',
+    text: `uptime
+free -h
+df -h /
+who
+date`,
+    explanation: 'A quick health check: how busy the machine is, how much memory and disk are free, and who is logged in.',
+    breakdown: [['uptime', 'time since boot and the load average'], ['free -h', 'memory in readable units'], ['df -h /', 'space left on the main disk']],
+  },
+  {
+    id: 'sh-sys-7', title: 'Jobs in the background', topic: 'System', difficulty: 'intermediate',
+    text: `sleep 60 &
+jobs
+pid=$!
+ps -o pid,etime,cmd -p "$pid"
+kill "$pid"
+wait "$pid" 2> /dev/null
+echo "sleep ended with status $?"`,
+    explanation: 'An ampersand starts a command in the background. $! remembers its process id, so you can look at it or stop it later.',
+    breakdown: [['sleep 60 &', 'run in the background'], ['$!', 'process id of the last background command'], ['etime', 'how long it has been running'], ['kill', 'ask it to stop'], ['wait', 'collect its exit status']],
+  },
+  {
+    id: 'sh-sys-8', title: 'What uses the memory?', topic: 'System', difficulty: 'advanced',
+    text: `ps -eo user,pid,rss,comm --sort=-rss | head -n 10
+ps -eo user=,rss= | awk '{ sum[$1] += $2 }
+    END { for (u in sum) printf "%-12s %8.1f MB\\n", u, sum[u] / 1024 }' | sort -k2,2nr
+grep -E "^(MemTotal|MemAvailable|SwapFree)" /proc/meminfo`,
+    explanation: 'rss is the memory a process holds in RAM, in kilobytes. Shared libraries are counted once per process, so the totals are a little too high.',
+    breakdown: [['--sort=-rss', 'largest first'], ['user=,rss=', 'an empty heading hides the title line'], ['sum[$1] += $2', 'add up memory per user'], ['%-12s %8.1f', 'left-aligned text, then a number with one decimal'], ['/proc/meminfo', 'memory figures from the kernel']],
   },
 
   // Scripting
@@ -316,6 +515,108 @@ mapfile -t old < <(ls -1t "$DEST"/*.tar.gz | tail -n +8)
 (( \${#old[@]} == 0 )) || log "\${#old[@]} older archives could be pruned"`,
     explanation: 'A production-style script that only creates files. ${1:?msg} stops with a message when the argument is missing, trap runs cleanup on every exit, and mapfile reads lines into an array.',
     breakdown: [['readonly', 'constants that cannot be reassigned'], ['${1:?usage...}', 'required argument with an error message'], ['$*', 'all arguments as one string'], ['trap cleanup EXIT', 'run cleanup whenever the script exits'], ['{ ...; exit 1; }', 'group commands without a subshell'], ['mapfile -t old < <(...)', 'read lines into the array old'], ['tail -n +8', 'everything from line 8 on: archives beyond the newest 7'], ['${#old[@]}', 'number of array elements']],
+  },
+  {
+    id: 'sh-script-6', title: 'Arrays', topic: 'Scripting', difficulty: 'intermediate',
+    text: `langs=(python go rust)
+langs+=(bash)
+echo "first: \${langs[0]}, count: \${#langs[@]}"
+
+for lang in "\${langs[@]}"; do
+    echo "- \${lang^}"
+done
+
+declare -A year=([python]=1991 [go]=2009 [rust]=2015)
+for lang in "\${!year[@]}"; do
+    echo "$lang appeared in \${year[$lang]}"
+done | sort`,
+    explanation: 'Bash has numbered arrays and, with declare -A, arrays indexed by text. Quote "${langs[@]}" so an item that contains spaces stays in one piece.',
+    breakdown: [['langs+=(bash)', 'append an item'], ['${#langs[@]}', 'number of items'], ['"${langs[@]}"', 'every item, each quoted'], ['${lang^}', 'first letter in upper case'], ['declare -A', 'associative array: keys are text'], ['"${!year[@]}"', 'the keys instead of the values']],
+  },
+  {
+    id: 'sh-script-7', title: 'Parsing options', topic: 'Scripting', difficulty: 'expert',
+    text: `#!/usr/bin/env bash
+set -euo pipefail
+
+verbose=0
+count=10
+usage() { echo "usage: \${0##*/} [-v] [-n count] file..." >&2; exit 2; }
+
+while getopts ":vn:h" opt; do
+    case "$opt" in
+        v) verbose=1 ;;
+        n) count="$OPTARG" ;;
+        *) usage ;;
+    esac
+done
+shift $((OPTIND - 1))
+
+[[ "$count" =~ ^[0-9]+$ ]] || usage
+(( $# > 0 )) || usage
+
+for file in "$@"; do
+    [[ -r "$file" ]] || { echo "cannot read $file" >&2; continue; }
+    (( verbose == 0 )) || echo "== $file"
+    head -n "$count" -- "$file"
+done`,
+    explanation: 'getopts reads short options one at a time. A letter followed by a colon takes a value, which arrives in OPTARG. shift then drops the options, so only the file names are left.',
+    breakdown: [['${0##*/}', 'the script name without its folder'], ['getopts ":vn:h"', '-v and -h are flags, -n takes a value'], ['$OPTARG', 'value given to the current option'], ['shift $((OPTIND - 1))', 'remove the options already read'], ['=~ ^[0-9]+$', 'regular expression test: digits only'], ['--', 'end of options, so a file named -x is safe']],
+  },
+  {
+    id: 'sh-script-8', title: 'Say hello', topic: 'Scripting', difficulty: 'beginner',
+    text: `#!/usr/bin/env bash
+name="\${1:-world}"
+hour=$(date +%H)
+
+if (( 10#$hour < 12 )); then
+    echo "Good morning, $name!"
+else
+    echo "Hello, $name!"
+fi`,
+    explanation: 'The first argument is the name, with a default when it is missing. The hour can start with a zero, so the script says it is a decimal number.',
+    breakdown: [['${1:-world}', 'first argument, or "world"'], ['$(date +%H)', 'the output of a command'], ['10#$hour', 'read 08 as decimal, not octal']],
+  },
+  {
+    id: 'sh-script-9', title: 'Retry until it works', topic: 'Scripting', difficulty: 'advanced',
+    text: `#!/usr/bin/env bash
+retry() {
+    local tries=$1 delay=1 n
+    shift
+    for (( n = 1; n <= tries; n++ )); do
+        "$@" && return 0
+        echo "attempt $n of $tries failed" >&2
+        (( n < tries )) && sleep "$delay"
+        (( delay *= 2 ))
+    done
+    return 1
+}
+
+retry 3 test -d "$HOME" && echo "ready"`,
+    explanation: 'The function runs any command you give it, and waits twice as long after each failure so a struggling service gets time to recover.',
+    breakdown: [['local', 'variables that exist only in the function'], ['"$@"', 'the command and its arguments, unchanged'], ['>&2', 'messages go to the error output'], ['(( delay *= 2 ))', 'wait 1, 2, 4... seconds']],
+  },
+  {
+    id: 'sh-script-10', title: 'Clean up with trap', topic: 'Scripting', difficulty: 'expert',
+    text: `#!/usr/bin/env bash
+set -euo pipefail
+
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+trap 'echo "failed on line $LINENO" >&2' ERR
+
+declare -A seen=()
+while IFS=: read -r user _ uid _ _ home shell; do
+    [[ -n "\${seen[$shell]:-}" ]] || seen[$shell]=0
+    seen[$shell]=$(( seen[$shell] + 1 ))
+    printf '%s\\t%s\\t%s\\n' "$uid" "$user" "$home" >> "$work/users.tsv"
+done < /etc/passwd
+
+sort -n "$work/users.tsv" | head -n 5
+for shell in "\${!seen[@]}"; do
+    printf '%4d  %s\\n' "\${seen[$shell]}" "$shell"
+done | sort -rn`,
+    explanation: 'A trap on EXIT runs however the script ends, so the temporary folder never stays behind. The associative array counts how many accounts use each shell.',
+    breakdown: [['mktemp -d', 'a new, private temporary folder'], ['trap \'rm -rf -- "$work"\' EXIT', 'run this when the script ends'], ['ERR', 'run this when a command fails'], ['declare -A', 'an array indexed by text'], ['IFS=: read -r', 'split each line on colons'], ['"${!seen[@]}"', 'the keys of the array']],
   },
 ]
 

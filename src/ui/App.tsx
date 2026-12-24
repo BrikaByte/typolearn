@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { Component, lazy, startTransition, Suspense, useEffect, useRef, useState } from 'react'
 import { algoRun, type Run } from '../content/runs.ts'
 import { algoById } from '../content/code.ts'
 import type { Session } from '../engine/session.ts'
@@ -7,18 +7,31 @@ import { streak, minutesByDay, dayKey } from '../stats/goals.ts'
 import { deleteDamaged, getData, setSettings, update, useDamaged, useData, useSaveError } from '../stats/store.ts'
 import { setAmbient } from './sound.ts'
 import { TypingTest } from './TypingTest.tsx'
-import { Results } from './Results.tsx'
 import { Today } from './Today.tsx'
-import { Library, SHELVES } from './Library.tsx'
-import { Academy, LessonStage } from './Academy.tsx'
-import { Shadow } from './Shadow.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 import { exportBackup, exportDamaged } from './backup.ts'
 import { loadLang, locale, shownLang, useT } from './i18n.ts'
 import { playWordDrill } from './launch.ts'
+import { SHELVES } from './shelves.ts'
 
-const Stats = lazy(() => import('./Stats.tsx').then((m) => ({ default: m.Stats })))
-const Settings = lazy(() => import('./Settings.tsx').then((m) => ({ default: m.Settings })))
+// Today and the typing screen load with the app; the rest follows once it is on screen (`warm`).
+const views = {
+  library: () => import('./Library.tsx'),
+  academy: () => import('./Academy.tsx'),
+  shadow: () => import('./Shadow.tsx'),
+  results: () => import('./Results.tsx'),
+  stats: () => import('./Stats.tsx'),
+  settings: () => import('./Settings.tsx'),
+}
+const Library = lazy(() => views.library().then((m) => ({ default: m.Library })))
+const Academy = lazy(() => views.academy().then((m) => ({ default: m.Academy })))
+const LessonStage = lazy(() => views.academy().then((m) => ({ default: m.LessonStage })))
+const Shadow = lazy(() => views.shadow().then((m) => ({ default: m.Shadow })))
+const Results = lazy(() => views.results().then((m) => ({ default: m.Results })))
+const Stats = lazy(() => views.stats().then((m) => ({ default: m.Stats })))
+const Settings = lazy(() => views.settings().then((m) => ({ default: m.Settings })))
+/** Fetched early, so a lost connection or a new deploy during a run cannot cost you its results page. */
+const warm = () => Object.values(views).forEach((load) => load().catch(() => {})) // a failed one is tried again when opened
 
 const VIEWS: [id: string, label: string, icon: IconName][] = [
   ['today', 'Today', 'today'], ['library', 'Library', 'library'], ['academy', 'Academy', 'hand'], ['progress', 'Progress', 'progress'], ['settings', 'Settings', 'settings'],
@@ -94,14 +107,16 @@ export function App() {
   const typing = route.view === 'type' && !!active
 
   useEffect(() => {
-    const onHash = () => {
+    // A transition, so the old page stays until the next one is ready, without a blank frame.
+    const onHash = () => startTransition(() => {
       const r = readRoute()
       setRoute(r)
       if (r.view !== 'type') (setActive(null), setResult(null))
-    }
+    })
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
+  useEffect(() => { const id = setTimeout(warm, 500); return () => clearTimeout(id) }, [])
   // A reload or link to #/type has no run to show.
   useEffect(() => { if (route.view === 'type' && !active) location.replace('#/today') }, [route.view, active])
 
@@ -172,7 +187,10 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [typing, shelf])
 
-  const onFinish = (session: Session) => setResult({ session, outcome: recordSession(active!.run, session) })
+  const onFinish = (session: Session) => {
+    const outcome = recordSession(active!.run, session)
+    startTransition(() => setResult({ session, outcome }))
+  }
   const today = minutesByDay(data.sessions).get(dayKey(Date.now())) ?? 0
   const days = streak(data.sessions, settings.dailyGoalMinutes)
   const left = focus ? Math.max(0, Math.ceil((focus.endsAt - now) / 1000)) : 0
@@ -233,16 +251,17 @@ export function App() {
       )}
 
       <main id="main" tabIndex={-1}>
+        {/* Outside the keyed PageError: a boundary that stays mounted keeps the old page up while the next one loads. */}
+        <Suspense fallback={null}>
         <PageError key={route.view} fallback={
           <div className="empty-state" role="alert">
             <p>{t('This page could not load. Check your connection, then reload.')}</p>
             <button className="primary" onClick={() => location.reload()}>{t('Reload')}</button>
           </div>}>
-        <Suspense fallback={null}>
         {typing && !result && (
           <TypingTest key={active.key} run={active.run} onFinish={onFinish} onRestart={() => play(active.run, active.next)} onExit={back}
-            more={!active.run.academy && active.next ? () => active.next?.()?.text ?? null : undefined}
-            aside={active.run.academy && ((s) => <LessonStage run={active.run} session={s} />)} />
+            more={!active.run.academy && active.next ? () => { const r = active.next?.(); return r?.lang === active.run.lang ? r.text : null } : undefined}
+            aside={active.run.academy && ((s) => <Suspense fallback={null}><LessonStage run={active.run} session={s} /></Suspense>)} />
         )}
         {typing && result && (
           <Results
@@ -267,8 +286,8 @@ export function App() {
         )}
         {!typing && route.view === 'progress' && <Stats play={play} />}
         {!typing && route.view === 'settings' && <Settings />}
-        </Suspense>
         </PageError>
+        </Suspense>
       </main>
 
       {/* Never over a run in progress: the next key you press would answer the dialog. */}

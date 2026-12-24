@@ -180,6 +180,11 @@ body.typing { cursor: none; }
 .caret-block { width: var(--w); opacity: .3; }
 .caret-underline { width: var(--w); background: none; border-bottom: 2px solid var(--accent); }
 .caret-off { display: none; }
+/* Drawn under a word when it locks; with a padlock when Backspace runs into it. */
+.word-lock { position: absolute; opacity: 0; pointer-events: none; border-bottom: 2px solid var(--accent); }
+.word-lock svg { display: none; }
+.word-lock.refused { border: 0; border-radius: var(--r-sm); background: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.word-lock.refused svg { display: block; position: absolute; inset-inline-end: -15px; top: -1px; padding: 2px; box-sizing: content-box; border-radius: 50%; background: var(--accent); color: var(--bg); }
 .ghost-caret { opacity: .35; background: var(--fg); transition: transform .2s linear; }
 .ghost-caret[hidden] { display: none; }
 @keyframes blink { 50% { opacity: 0; } }
@@ -198,7 +203,8 @@ body.typing { cursor: none; }
 }
 .overlay.paused { background: color-mix(in srgb, var(--bg) 80%, transparent); font-size: var(--fs-lg); }
 .overlay .hint { font-size: var(--fs-sm); color: var(--muted); }
-.hidden-input { position: fixed; top: 40%; left: 50%; width: 1px; height: 1px; opacity: 0; resize: none; border: 0; padding: 0; pointer-events: none; }
+/* No wrapping: at 1px wide every typed character became its own line, and each key laid all of them out again. */
+.hidden-input { white-space: pre; position: fixed; top: 40%; left: 50%; width: 1px; height: 1px; opacity: 0; resize: none; border: 0; padding: 0; pointer-events: none; }
 .test-actions { display: flex; gap: .5rem; justify-content: center; }
 .test-actions button { background: none; color: var(--muted); }
 /* The mode bar and the Caps Lock warning share one slot of fixed height. */
@@ -265,6 +271,7 @@ button.chip:hover:not(:disabled), a.chip:hover { border-color: var(--accent); co
 
 /* Browsers */
 .filters { display: flex; flex-wrap: wrap; gap: .8rem 1.2rem; align-items: flex-end; margin: 1.2rem 0; }
+.filters button { font-size: var(--fs-sm); }
 .filters label { display: flex; flex-direction: column; gap: .25rem; font-size: var(--fs-sm); color: var(--muted); }
 .filters label.check, .setting.check { flex-direction: row; align-items: center; gap: .4rem; }
 .cards { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 1rem; }

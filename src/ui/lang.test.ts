@@ -9,6 +9,7 @@ import { LAYOUTS } from '../content/keyboards.ts'
 import { SHELL_TOPICS } from '../content/linux.ts'
 import { PROMPT_TOPICS } from '../content/prompts.ts'
 import { ACHIEVEMENTS } from '../stats/goals.ts'
+import { SHELVES } from './shelves.ts'
 import { ar } from './lang/ar.ts'
 import { de } from './lang/de.ts'
 import { es } from './lang/es.ts'
@@ -19,7 +20,7 @@ const literals = readdirSync(dir).filter((f) => f.endsWith('.tsx')).flatMap((f) 
   // t('…') calls, and any other sentence, since helpers and lists hand theirs to t() later
   [...readFileSync(new URL(f, dir), 'utf8').matchAll(/(?:\bt\((?:[\w.!> ]+\? ?)?(?:'((?:[^'\\]|\\.)+)'|"([^"]+)")|'([A-Z][a-z]+ [^'\n]+)')/g)].map((m) => (m[1] ?? m[2] ?? m[3]).replace(/\\'/g, "'")))
 const data = [
-  ...SLOTS.map((s) => s.label), ...BOOKS.map((b) => b.genre), ...ALGORITHMS.map((a) => a.topic), ...SHELL_TOPICS, ...PROMPT_TOPICS, ...STAGES,
+  ...SHELVES.map((s) => s[1]), ...SLOTS.map((s) => s.label), ...BOOKS.map((b) => b.genre), ...ALGORITHMS.map((a) => a.topic), ...SHELL_TOPICS, ...PROMPT_TOPICS, ...STAGES,
   ...PATHS.flatMap((p) => [p.title, p.description]),
   ...ACHIEVEMENTS.flatMap((a) => [a.title, a.detail]),
   ...Object.values(LAYOUTS).flatMap((l) => lessonsFor(l).flatMap((x) => [x.title, x.detail])),

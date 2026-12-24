@@ -31,8 +31,8 @@ export interface Settings {
   capitals: boolean
   /** block input at the first wrong letter, or at the end of a wrong word */
   stopOnError: 'off' | 'letter' | 'word'
-  /** backspace: free, not past the current word, or not at all */
-  confidence: 'off' | 'on' | 'max'
+  /** backspace: free, not into finished right words, or not at all */
+  backspace: 'off' | 'on' | 'max'
   /** show the keyboard and the next key with its finger colour during a test */
   showKeymap: boolean
   autoIndent: boolean
@@ -181,7 +181,7 @@ export interface Data {
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'midnight', uiLang: 'en', font: 'mono', customFont: '', fontSize: 26, caret: 'line', smoothCaret: true, errorStyle: 'text',
   sound: 'off', volume: 0.5, ambient: 'off', testMode: 'passage', duration: 60, length: 'medium',
-  punctuation: false, numbers: false, capitals: false, stopOnError: 'off', confidence: 'off', showKeymap: true,
+  punctuation: false, numbers: false, capitals: false, stopOnError: 'off', backspace: 'on', showKeymap: true,
   autoIndent: true, distractionFree: true, showLearning: true, showQuiz: true,
   dailyGoalMinutes: 10, weeklyAlgoGoal: 0, weeklyPassageGoal: 0,
   adaptive: true, layout: 'auto', dailyLang: 'auto', shelf: 'words', reduceMotion: false, ghost: true,
@@ -249,9 +249,11 @@ const academy = (v: unknown): AcademyData => {
 function parse(raw: unknown): Data {
   const o = like(fresh(), raw)
   const sessions = o.sessions.map((s) => like(NO_SESSION, s)).filter((s) => s.at > 0)
+  // Backspace used to be `confidence`, free by default: that default now locks right words, a stricter choice is kept.
+  const strict = (o.settings as { confidence?: unknown }).confidence === 'max' && { backspace: 'max' }
   const data: Data = {
     ...o, sessions,
-    settings: like(DEFAULT_SETTINGS, o.settings),
+    settings: like(DEFAULT_SETTINGS, { ...strict, ...o.settings }),
     custom: like(fresh().custom, o.custom),
     academy: academy(o.academy),
     profiles: each(o.profiles, profile),

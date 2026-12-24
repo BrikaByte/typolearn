@@ -110,7 +110,7 @@ const NEIGHBOURS: Partial<Record<string, string[]>> = { p: ['r'], r: ['p', 'm'],
 /** Where everything should be, from the props: each hand's shift and each fingertip on the keys. */
 interface Goals { hand: Record<Side, Pt>; tip: Record<Slot, Pt> }
 interface Spring { x: number; v: number }
-interface Motion { hand: Record<Side, [Spring, Spring]>; tip: Record<Slot, [Spring, Spring]>; press: Partial<Record<Slot, number>>; lastHit: number }
+interface Motion { hand: Record<Side, [Spring, Spring]>; tip: Record<Slot, [Spring, Spring]>; press: Partial<Record<Slot, number>>; lastHit: number; landing: Slot | null }
 
 const spring = (x: number): Spring => ({ x, v: 0 })
 /** Critically damped spring: no overshoot, eases in and out. */
@@ -122,7 +122,7 @@ function step(s: Spring, to: number, w: number, dt: number) {
 const strike = (e: number) => (e < 0 || e > 210 ? 0 : e < 55 ? Math.sin((e / 55) * Math.PI / 2) : Math.cos(((e - 55) / 155) * Math.PI / 2) ** 2)
 
 const motionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : undefined
-const reducedMotion = () => !!motionQuery?.matches || document.documentElement.dataset.motion === 'reduced'
+export const reducedMotion = () => !!motionQuery?.matches || document.documentElement.dataset.motion === 'reduced'
 
 function Hands({ geo, goals, on, press, scores, faded }: {
   geo: Geo; goals: Goals; on: Set<Slot>; press: { slot: Slot; n: number } | null; scores?: Record<Finger, number>; faded: boolean
@@ -157,7 +157,7 @@ function Hands({ geo, goals, on, press, scores, faded }: {
         const near = Math.max(0, ...(NEIGHBOURS[f] ?? []).map((g) => strike(now - (M.press[`${side}${g}` as Slot] ?? -1e9))))
         const p = Math.max(own, near * 0.3)
         // A press pulls the fingertip back a little: the finger bends into the key.
-        const T: Pt = [sx.x + calm * 0.5 * Math.sin(t * (1.1 + 0.13 * j) + j * 1.7), sy.x + calm * 0.8 * Math.sin(t * (0.7 + 0.21 * j) + j) + p * 3]
+        const T: Pt = [sx.x + calm * 0.5 * Math.sin(t * (1.1 + 0.13 * j) + j * 1.7), sy.x + calm * 0.8 * Math.sin(t * (0.7 + 0.21 * j) + j) + p * 7]
         const K = place(geo.knuckle[thumb ? `th${side}` : slot])
         const bone = thumb ? null : BONES[f as keyof typeof BONES]
         const dg = digit(K, T, thumb ? THUMB_W : bone!.w, bone?.L ?? null, thumb ? -3 * m : 0, thumb ? 3 * m : 0)
@@ -180,13 +180,16 @@ function Hands({ geo, goals, on, press, scores, faded }: {
       M.hand[side].forEach((s, i) => step(s, G.hand[side][i], 15, dt))
       for (const slot of SLOTS[side]) M.tip[slot].forEach((s, i) => step(s, G.tip[slot][i], 26, dt))
     }
+    // The finger presses once it is over its key, not on the way there.
+    const f = M.landing
+    if (f && Math.hypot(M.tip[f][0].x - G.tip[f][0], M.tip[f][1].x - G.tip[f][1]) < 8) { M.press[f] = M.lastHit = performance.now(); M.landing = null }
   }
 
   const snap = () => {
     const G = goal.current
     const tip = {} as Motion['tip']
     for (const side of ['l', 'r'] as Side[]) for (const s of SLOTS[side]) tip[s] = [spring(G.tip[s][0]), spring(G.tip[s][1])]
-    motion.current = { hand: { l: [spring(G.hand.l[0]), spring(G.hand.l[1])], r: [spring(G.hand.r[0]), spring(G.hand.r[1])] }, tip, press: {}, lastHit: -1e9 }
+    motion.current = { hand: { l: [spring(G.hand.l[0]), spring(G.hand.l[1])], r: [spring(G.hand.r[0]), spring(G.hand.r[1])] }, tip, press: {}, lastHit: -1e9, landing: null }
   }
 
   const tick = (now: number) => {
@@ -209,9 +212,10 @@ function Hands({ geo, goals, on, press, scores, faded }: {
 
   useEffect(() => {
     if (!press || !motion.current || reducedMotion()) return
-    const now = performance.now()
-    motion.current.press[press.slot] = now
-    motion.current.lastHit = now
+    const M = motion.current, now = performance.now()
+    if (M.landing) M.press[M.landing] = now // typed faster than the finger travels
+    M.landing = press.slot
+    M.lastHit = now
   }, [press?.n]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pause while scrolled out of view; rAF already pauses in background tabs.
@@ -260,6 +264,8 @@ interface Props {
   hit?: { id: string; n: number; ok: boolean } | null
   /** which thumb takes the space bar: the hand that did not type the previous letter */
   spaceHand?: Side
+  /** the hands wait on the home row although a key is highlighted (between two demonstrations) */
+  rest?: boolean
   labels?: boolean
   keyboard?: boolean
   /** Finger Mastery view: 0-100 per finger, drawn as fill strength and a number */
@@ -267,24 +273,24 @@ interface Props {
   label?: string
 }
 
-export function KeyStage({ layout, target, assist = 'full', hit, spaceHand = 'r', labels = true, keyboard = true, scores, label }: Props) {
+export function KeyStage({ layout, target, assist = 'full', hit, spaceHand = 'r', rest = false, labels = true, keyboard = true, scores, label }: Props) {
   const tr = useT()
   const geo = useMemo(() => geometry(layout), [layout])
   const t = target ? geo.rects.get(target.key.id) : undefined
   const active = target?.key.finger
   const hands = !!scores || assist === 'full' || assist === 'partial'
   const flowOpacity = assist === 'full' ? 1 : assist === 'partial' ? 0.35 : 0
-  const reachF = !scores && assist === 'full' && t && active && active !== 'th' ? active : undefined
+  const moves = !scores && !rest && hands
+  const reachF = moves && t && active && active !== 'th' ? active : undefined
   // Shift is held by the little finger of the other hand.
   const modKey = target?.shift && active && active !== 'th'
     ? { key: geo.rects.get(active[0] === 'l' ? 'rshift' : 'lshift')!.key, finger: (active[0] === 'l' ? 'rp' : 'lp') as Finger }
     : undefined
-  const tapper = hit ? geo.rects.get(hit.id)?.key.finger : undefined
 
   const center = (r: Rect): Pt => [r.cx, r.cy]
   const goals = ((): Goals => {
     const g = { hand: {}, tip: {} } as Goals
-    const modGoal = !scores && assist === 'full' && modKey ? geo.rects.get(modKey.key.id) : undefined
+    const modGoal = moves && modKey ? geo.rects.get(modKey.key.id) : undefined
     for (const side of ['l', 'r'] as Side[]) {
       // The whole hand moves part of the way towards a reach (the other fingers go with it),
       // and further if the finger could not reach otherwise.
@@ -314,7 +320,8 @@ export function KeyStage({ layout, target, assist = 'full', hit, spaceHand = 'r'
   if (active === 'th') on.add(`${spaceHand}t`)
   else if (active) on.add(active as Slot)
   if (modKey) on.add(modKey.finger as Slot)
-  const press = hit && tapper ? { slot: (tapper === 'th' ? `${spaceHand}t` : tapper) as Slot, n: hit.n } : null
+  // The hands play the key they reach for, a new press each time `hit.n` changes.
+  const press = moves && active ? { slot: (active === 'th' ? `${spaceHand}t` : active) as Slot, n: hit?.n ?? 0 } : null
 
   // FingerFlow: dotted arc from the finger's home key to the target, bulging away from the hand.
   let flow: React.ReactNode = null

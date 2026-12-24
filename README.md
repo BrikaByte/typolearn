@@ -36,7 +36,7 @@ so every passage you practise teaches you something.
 
 | | |
 |---|---|
-| 📚 **Real content** | Public-domain books (Austen, Doyle, Hugo, Cervantes, Kafka, al-Mutanabbi…), random-word sprints, 18 classic algorithms in 8 languages, AI prompts and 26 Linux & Bash exercises. |
+| 📚 **Real content** | 50 public-domain books (Austen, Doyle, Hugo, Cervantes, Goethe, Kafka, al-Mutanabbi…), random-word sprints, 50 classic algorithms in 7 languages, 50 AI prompts and 50 Linux & Bash exercises. |
 | 🖐️ **Typing Academy** | A 25-lesson touch-typing course: hand placement, each finger, each row, then words, sentences and speed, with animated on-screen hands. |
 | 🎯 **Smart drills** | Drills generated from the keys you actually miss, plus per-finger mastery tracking and a Shadow Mode. |
 | 📈 **Adaptive difficulty** | Each category levels up (beginner → expert) as you get faster and more accurate. |

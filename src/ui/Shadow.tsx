@@ -10,14 +10,13 @@ import { sessionProfile } from '../stats/analysis.ts'
 import { recordShadow } from '../stats/record.ts'
 import { useData } from '../stats/store.ts'
 import { ACHIEVEMENTS } from '../stats/goals.ts'
-import { lessonLang, academyLayout, setAcademy } from './Academy.tsx'
+import { STEP_MS, lessonLang, academyLayout, setAcademy } from './Academy.tsx'
 import { FingerTag, KeyStage } from './Hands.tsx'
 import { Icon } from './Icon.tsx'
 import { Choice } from './Choice.tsx'
 import { cap, useT } from './i18n.ts'
 
 type Phase = 'idle' | 'watch' | 'memorize' | 'reproduce' | 'evaluate'
-const STEP_MS = 520 // one note per beat while watching
 const show = (c: string) => (c === ' ' ? '␣' : c)
 
 export function Shadow() {

@@ -52,6 +52,69 @@ custom per-key limits, and the fail-open path (mock the Redis client).
 Give me the files in this order: \`rateLimit.ts\`, \`bucket.lua\`, \`rateLimit.test.ts\`.
 Keep comments short and explain only the non-obvious parts.`,
   },
+  {
+    id: 'p-prog-4', title: 'Write a regular expression', topic: 'Programming', difficulty: 'beginner',
+    text: `Write a regular expression that matches dates like 2026-03-14.
+Explain each part, then list three strings it should reject.`,
+  },
+  {
+    id: 'p-prog-5', title: 'Review a pull request', topic: 'Programming', difficulty: 'advanced',
+    text: `Review the diff below as if you were approving it for production.
+
+Look for, in this order:
+1. Bugs: wrong results, unhandled errors, race conditions.
+2. Security: untrusted input, leaked secrets, missing permission checks.
+3. Tests: behavior that changed but is not covered.
+
+For each problem give the file and line, a one-sentence explanation, and a suggested fix.
+Skip style comments; the linter handles those.
+If you find nothing serious, say so plainly instead of inventing issues.`,
+  },
+  {
+    id: 'p-prog-6', title: 'Explain this code', topic: 'Programming', difficulty: 'beginner',
+    text: `Explain what this function does, line by line, to someone who has written code for a month.
+Use one short sentence per line, then give an example input and its output.`,
+  },
+  {
+    id: 'p-prog-7', title: 'Translate between languages', topic: 'Programming', difficulty: 'intermediate',
+    text: `Translate this Python script to TypeScript.
+
+- Keep the function names and the order of the output.
+- Use the standard library of Node 22, no packages.
+- Where the two languages behave differently (integer division, sorting, dates), add a short comment.
+
+After the code, list anything you could not translate exactly.`,
+  },
+  {
+    id: 'p-prog-8', title: 'Design a small API', topic: 'Programming', difficulty: 'advanced',
+    text: `Design a REST API for a shared shopping list.
+
+People can create a list, invite others by email, add items, and tick them off.
+Two people may edit the same list at the same time.
+
+For each endpoint give:
+1. Method and path, for example \`POST /lists/{id}/items\`.
+2. Request and response bodies as short JSON examples.
+3. Which errors it returns, with status codes.
+
+Then explain how the API behaves when two people tick off the same item within a second of each other. Do not write any server code yet.`,
+  },
+  {
+    id: 'p-prog-9', title: 'A safe refactor in steps', topic: 'Programming', difficulty: 'expert',
+    text: `The file \`billing.ts\` is 1,400 lines long and has no tests. I need to split it into smaller modules without changing what customers are charged.
+
+Work in this order and stop after each step so I can review:
+
+1. List every public function, who calls it, and what it reads or writes.
+2. Write characterization tests that record the current behavior, including behavior that looks wrong.
+3. Propose module boundaries, with one sentence of reasoning for each.
+4. Move one module at a time. Every commit must pass the tests from step 2.
+
+Rules:
+- Never fix a bug in the same commit as a move. Note it in a list called "Found on the way".
+- Money is stored in cents as integers; flag any place that uses floats.
+- If you are unsure whether something is used, search for it before you delete it, and show me the search.`,
+  },
 
   // Debugging
   {
@@ -93,6 +156,51 @@ CPU and request rate stay flat. Restarting fixes it until the next cycle.
    (which metrics, and what "good" looks like).
 
 Be direct. If the evidence points to more than one cause, say which you would check first and why.`,
+  },
+  {
+    id: 'p-debug-4', title: 'Slow database query', topic: 'Debugging', difficulty: 'intermediate',
+    text: `This query takes 4 seconds on a table with 2 million rows:
+
+SELECT * FROM orders WHERE customer_id = 42 ORDER BY created_at DESC LIMIT 20;
+
+There is an index on created_at but none on customer_id.
+Explain why it is slow, suggest one index, and tell me how to confirm the fix with EXPLAIN.`,
+  },
+  {
+    id: 'p-debug-5', title: 'It works on my machine', topic: 'Debugging', difficulty: 'beginner',
+    text: `My tests pass on my laptop but fail in CI.
+List the five most common reasons, with one command or check for each.`,
+  },
+  {
+    id: 'p-debug-6', title: 'Layout bug on one browser', topic: 'Debugging', difficulty: 'intermediate',
+    text: `A sticky header works in Chrome and Firefox but scrolls away in Safari.
+
+Here is the CSS:
+
+.header { position: sticky; top: 0; }
+.page { overflow-x: hidden; }
+
+What is the likely cause? Explain it in two sentences, give the smallest fix, and tell me how to check that the fix does not bring back horizontal scrolling.`,
+  },
+  {
+    id: 'p-debug-7', title: 'Read this incident timeline', topic: 'Debugging', difficulty: 'expert',
+    text: `Here is the timeline of last night's outage:
+
+- 21:02  Deploy 418 goes out: "increase worker pool from 20 to 80".
+- 21:09  Database connections reach 100% of the limit.
+- 21:11  API error rate climbs from 0.1% to 34%.
+- 21:15  On-call restarts the API servers. Errors drop for two minutes, then return.
+- 21:31  Deploy 418 is rolled back.
+- 21:34  Error rate is back to normal.
+
+Write a blameless review:
+
+1. Explain the root cause and why the restart helped only briefly.
+2. Separate what triggered the outage from what made it last 32 minutes.
+3. Suggest three actions, ordered by how much risk each removes per hour of work.
+4. Name one thing the timeline does not tell us, and where to look for it.
+
+Mark every claim that is a guess rather than something the timeline shows.`,
   },
 
   // Architecture
@@ -138,6 +246,40 @@ A phased plan. For each phase give:
 Also list the type mappings you recommend, and call out any place where data could be lost or silently changed.
 End with the three biggest risks and how we would notice each one early.`,
   },
+  {
+    id: 'p-arch-4', title: 'Name the trade-offs', topic: 'Architecture', difficulty: 'beginner',
+    text: `We want to add a cache in front of our product API.
+What could go wrong, and how would we notice? Keep it to five short bullet points.`,
+  },
+  {
+    id: 'p-arch-5', title: 'Draw the data flow', topic: 'Architecture', difficulty: 'beginner',
+    text: `Describe what happens between clicking "Pay now" and seeing the receipt.
+Use a numbered list, and name the system responsible for each step.`,
+  },
+  {
+    id: 'p-arch-6', title: 'Build or buy', topic: 'Architecture', difficulty: 'intermediate',
+    text: `We need to send transactional email: about 40,000 messages a month, mostly receipts and password resets.
+
+Compare building on our own mail server with using a hosted service. Cover:
+- cost in the first year, including our time
+- what happens when delivery fails
+- how hard it would be to change our mind later
+
+End with a recommendation in one sentence.`,
+  },
+  {
+    id: 'p-arch-7', title: 'Offline-first sync', topic: 'Architecture', difficulty: 'advanced',
+    text: `Our field app must work without a connection for up to three days and then sync.
+
+Each technician edits their own visits, but the office can edit any visit too.
+
+1. Describe how changes are stored on the device and in what order they are sent.
+2. Give two ways to resolve a conflict on the same field, and say which one you would pick for notes, for status, and for photos.
+3. Explain what the technician sees while syncing, when it fails, and when the office has overwritten something.
+4. List the three tests you would write first.
+
+Prefer boring, proven techniques. If you suggest a library, say what we would lose without it.`,
+  },
 
   // UI/UX
   {
@@ -168,6 +310,51 @@ Cover:
 5. Edge cases: 1,000+ options, async results arriving out of order, right-to-left languages.
 
 Format it as a checklist a developer can verify one item at a time.`,
+  },
+  {
+    id: 'p-ux-4', title: 'Rewrite error messages', topic: 'UI/UX', difficulty: 'intermediate',
+    text: `Rewrite these error messages so a non-technical person knows what to do next:
+
+- "Error 413: payload too large"
+- "Invalid input"
+- "Session expired (401)"
+- "Something went wrong"
+
+Rules: say what happened, then what to do. No blame, no jargon, no exclamation marks.
+Keep each one under 90 characters.`,
+  },
+  {
+    id: 'p-ux-5', title: 'Name the buttons', topic: 'UI/UX', difficulty: 'beginner',
+    text: `This dialog says "Are you sure?" with the buttons "OK" and "Cancel".
+It deletes a photo album. Rewrite the title, the text and both buttons.`,
+  },
+  {
+    id: 'p-ux-6', title: 'Shorten a sign-up form', topic: 'UI/UX', difficulty: 'intermediate',
+    text: `Our sign-up form has eleven fields and 60% of people leave before the end.
+
+The fields: first name, last name, email, email again, password, password again, phone, company, job title, country, how did you hear about us.
+
+For each field say: keep, ask later, or remove, and why in under ten words.
+Then describe the new form from top to bottom, including what an error looks like.`,
+  },
+  {
+    id: 'p-ux-7', title: 'Audit a checkout flow', topic: 'UI/UX', difficulty: 'expert',
+    text: `Audit the checkout flow in the five screenshots below as a senior product designer.
+
+Judge each screen on:
+- Clarity: can a first-time buyer say what happens next?
+- Trust: are the total, delivery date and return policy visible before payment?
+- Effort: how many taps, fields and decisions does it take?
+- Access: contrast, focus order, labels, error messages, 200% zoom.
+
+Report the problems in a table with four columns: screen, problem, who it hurts, and fix. Sort by impact, not by screen.
+
+Then:
+1. Pick the three fixes you would ship this week and explain the order.
+2. Suggest one experiment, with the metric that would prove you wrong.
+3. Say what already works well and must not be touched.
+
+Do not suggest a full redesign. We have one designer, two engineers and ten working days.`,
   },
 
   // Research
@@ -208,6 +395,27 @@ Should our mobile team move from REST to GraphQL for the next major version of t
 
 Cite well-known sources where you can, and mark anything that is your own judgment.`,
   },
+  {
+    id: 'p-research-4', title: 'Check a claim', topic: 'Research', difficulty: 'intermediate',
+    text: `Someone told me that we only use 10% of our brains.
+Is it true? Say where the claim comes from, what the evidence shows, and how confident you are.
+If you are unsure about a source, tell me instead of guessing.`,
+  },
+  {
+    id: 'p-research-5', title: 'Questions before reading', topic: 'Research', difficulty: 'beginner',
+    text: `I am about to read a long report on city air quality.
+Give me five questions to keep in mind so that I notice what is missing.`,
+  },
+  {
+    id: 'p-research-6', title: 'Plan a user interview', topic: 'Research', difficulty: 'intermediate',
+    text: `Help me plan six 30-minute interviews with people who stopped using our budgeting app.
+
+- Write eight open questions, ordered from easy to difficult.
+- Avoid leading questions, and never ask what they would do in the future.
+- Add a follow-up for when someone answers "it was fine".
+
+Finish with a simple template for notes that lets me compare the six interviews.`,
+  },
 
   // Writing
   {
@@ -247,6 +455,75 @@ Please give me:
 - a closing section with advice readers can apply this week.
 
 Avoid hype words like "blazing" or "game-changer".`,
+  },
+  {
+    id: 'p-write-4', title: 'A difficult email', topic: 'Writing', difficulty: 'intermediate',
+    text: `Help me write an email to a client. We will miss Friday's deadline by one week.
+
+Facts:
+- The delay is our fault: we underestimated the data import.
+- Everything else is finished and can be shown on Friday.
+- The new date, March 20, is certain.
+
+Tone: honest and calm, one apology only, no excuses.
+Start with the news, not with small talk. Maximum 120 words.`,
+  },
+  {
+    id: 'p-write-5', title: 'Edit without changing the voice', topic: 'Writing', difficulty: 'expert',
+    text: `# Task
+Edit the essay below for clarity. Keep my voice: short sentences, dry humor, first person.
+
+## You may
+- Cut repeated ideas and filler ("really", "in order to", "it is worth noting that").
+- Reorder sentences inside a paragraph.
+- Fix grammar and punctuation.
+
+## You may not
+- Add facts, examples or opinions that are not already there.
+- Replace plain words with impressive ones.
+- Merge or remove whole paragraphs without asking me first.
+
+## Output
+1. The edited essay, ready to paste.
+2. A list of the five most important changes, each with a reason of at most 12 words.
+3. One question about a passage where you were not sure what I meant.
+
+<essay>
+{{ESSAY}}
+</essay>`,
+  },
+  {
+    id: 'p-write-6', title: 'Shorten this paragraph', topic: 'Writing', difficulty: 'beginner',
+    text: `Cut this paragraph to half its length without losing a fact.
+Keep my tone, and show me which words you removed.`,
+  },
+  {
+    id: 'p-write-7', title: 'Give honest feedback', topic: 'Writing', difficulty: 'intermediate',
+    text: `A colleague asked for feedback on their first conference talk.
+
+What worked: a clear story and a good live demo.
+What did not: they spoke too fast, and the slides had too much text.
+
+Write a message of about 120 words. Be specific, start with what worked, and turn each criticism into something they can try next time. No sandwich, no "just my two cents".`,
+  },
+  {
+    id: 'p-write-8', title: 'Turn notes into a proposal', topic: 'Writing', difficulty: 'advanced',
+    text: `Turn the notes below into a one-page proposal for my manager, who reads on a phone between meetings.
+
+Notes:
+- support answers the same 12 questions every day, about 90 minutes per person
+- a help page would cover 9 of them
+- needs one writer for two weeks, plus a day of design
+- risk: nobody keeps it up to date
+- last year's wiki died after a month
+
+Structure:
+1. The request, in one sentence, with the cost.
+2. The problem, with a number.
+3. The plan, in three steps with dates left blank.
+4. Why this will not end like the wiki.
+
+Use plain words and short paragraphs. Do not invent figures; if one is missing, write [to confirm].`,
   },
 
   // Reasoning
@@ -289,5 +566,28 @@ We must choose between two projects for next quarter. We can only staff one.
 3. Tell me which option you would pick today, and what new information would flip your answer.
 
 Reason step by step, but keep the final recommendation to three sentences.`,
+  },
+  {
+    id: 'p-reason-4', title: 'Spot the missing question', topic: 'Reasoning', difficulty: 'beginner',
+    text: `I am choosing between renting and buying a home.
+Before you give advice, ask me the three questions whose answers matter most, and say why.`,
+  },
+  {
+    id: 'p-reason-5', title: 'Argue the other side', topic: 'Reasoning', difficulty: 'beginner',
+    text: `I believe our team should stop having a daily meeting.
+Give me the strongest case against my view, then tell me what would settle the question.`,
+  },
+  {
+    id: 'p-reason-6', title: 'Find the hidden assumption', topic: 'Reasoning', difficulty: 'advanced',
+    text: `Here is an argument from a planning meeting:
+
+"Users who finish the tutorial stay twice as long as users who skip it. So if we make the tutorial mandatory, people will stay longer."
+
+1. State the conclusion and each premise in your own words.
+2. Name the hidden assumption that carries the argument.
+3. Give another explanation that fits the same numbers.
+4. Design the cheapest test that could tell the two explanations apart, and say which result would change your mind.
+
+Then rewrite the argument so that it is honest about what we know.`,
   },
 ]

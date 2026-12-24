@@ -19,6 +19,21 @@ const wordOk = (typed: string[], target: string[], end: number) => {
   return start === wordStart(target, end) && typed.slice(start, end).every((g, i) => matches(target[start + i], g))
 }
 
+/**
+ * How far back 'on' lets you delete. Finished words that are right are locked; a wrong word, and
+ * everything typed after it up to the next right word, stays open for fixing.
+ */
+export function lockEnd(typed: string[], target: string[]) {
+  let lock = wordStart(typed, typed.length)
+  for (let at = lock; at > 0;) {
+    const end = at - 1, start = wordStart(typed, end) // the word before `at` and the space, tab or newline closing it
+    if (!matches(target[end], typed[end]) || !wordOk(typed, target, end)) lock = start
+    else if (start < end) break
+    at = start < end ? start : end
+  }
+  return lock
+}
+
 export interface RuleResult { typed: string[]; blocked: boolean }
 
 /**
@@ -30,12 +45,7 @@ export function applyRules(prev: string[], typed: string[], target: string[], st
   let blocked = false
 
   if (confidence !== 'off' && out.length < prev.length) {
-    // 'on': backspace inside the current word, plus deleting the space after a word that came out wrong.
-    const start = wordStart(prev, prev.length)
-    const emptyWord = start === prev.length && start > 0
-    const floor = confidence === 'max' ? prev.length
-      : emptyWord && !wordOk(prev, target, start - 1) ? wordStart(prev, start - 1)
-        : start
+    const floor = confidence === 'max' ? prev.length : lockEnd(prev, target)
     if (out.length < floor) {
       out = prev.slice(0, floor)
       blocked = true

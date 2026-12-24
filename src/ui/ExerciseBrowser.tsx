@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { PROMPTS, PROMPT_TOPICS } from '../content/prompts.ts'
 import { SHELL, SHELL_TOPICS } from '../content/linux.ts'
+import { promptRun, shellRun } from '../content/runs.ts'
 import { DIFFICULTIES, type Exercise } from '../content/types.ts'
 import { useData } from '../stats/store.ts'
 import type { Play } from './App.tsx'
 import { Icon } from './Icon.tsx'
 import { cap, useT } from './i18n.ts'
-import { playExercise, playQuick } from './launch.ts'
+import { playExercise, playQuick, playRandom } from './launch.ts'
 import { LevelControl } from './LevelControl.tsx'
 
 const lengthOf = (e: Exercise) => (e.text.length < 300 ? 'short' : e.text.length < 700 ? 'medium' : 'long')
@@ -46,6 +47,7 @@ export function ExerciseBrowser({ kind, play }: { kind: 'prompt' | 'linux'; play
         {select('topic', 'Topic', topics)}
         {select('difficulty', 'Difficulty', [...DIFFICULTIES])}
         {select('length', 'Length', ['short', 'medium', 'long'].filter((l) => items.some((e) => lengthOf(e) === l)))}
+        <button disabled={!list.length} onClick={() => playRandom(play, list, kind === 'prompt' ? promptRun : shellRun)}><Icon name="words" size={16} /> {t('Random')}</button>
         {(f.topic || f.difficulty || f.length) && <button className="ghost" onClick={() => setF({ topic: '', difficulty: '', length: '' })}>{t('Clear filters')}</button>}
         <span className="muted small filters-count">{t('{shown} of {total} · {done} done', { shown: list.length, total: items.length, done: items.filter((e) => done.has(e.id)).length })}</span>
       </div>
