@@ -552,17 +552,16 @@ input[type='text'] { background: var(--bg2); border: 1px solid var(--line); bord
 .flow-home { fill: none; stroke: var(--fc); stroke-width: 3; transform-box: fill-box; transform-origin: center; animation: pulse 1.2s ease-in-out infinite; }
 @keyframes flow { to { stroke-dashoffset: -18; } }
 @keyframes pulse { 50% { transform: scale(1.15); opacity: .5; } }
-/* Hands: one theme-toned silhouette each, washed with every finger's colour from the tip down.
+/* Hands: a flat illustration. A muted translucent grey palm, each finger solid in its colour.
    Shapes are redrawn by Hands.tsx each frame; only paint lives here. */
-.hands { pointer-events: none; --skin: color-mix(in oklab, var(--fg) 26%, var(--bg2)); --rim: color-mix(in oklab, var(--fg) 62%, var(--bg2)); }
+.hands { pointer-events: none; --ink: #1c2029; --palm: #4e5462; }
 .hands.faded { opacity: .45; }
-.hands .body { fill: var(--skin); stroke: var(--rim); stroke-width: 3; stroke-linejoin: round; paint-order: stroke; }
-.hands .finger stop { stop-color: var(--fc); stop-opacity: var(--fill, 62%); transition: stop-opacity .2s; }
-.hands .finger stop.end { stop-opacity: 0; }
-.hands .finger.on stop { stop-opacity: 1; }
-.hands .finger.on stop.end { stop-opacity: 0; }
-.hands .joint { fill: none; stroke: var(--rim); stroke-width: 1.5; stroke-linecap: round; opacity: .45; }
-.hands .nail { fill: color-mix(in oklab, var(--fc) 30%, #fff); opacity: .9; }
+.hands .palm { fill: color-mix(in srgb, var(--palm) 42%, transparent); stroke: color-mix(in oklab, var(--palm) 70%, #9aa1b0); stroke-width: 2; stroke-linejoin: round; }
+:is([data-theme='paper'], [data-theme='minimal'], [data-theme='sepia']) .hands .palm { fill: color-mix(in srgb, var(--palm) 65%, transparent); }
+.hands .digit { fill: color-mix(in oklab, var(--fc) var(--fill, 88%), var(--palm)); stroke: color-mix(in oklab, var(--fc) 50%, var(--ink)); stroke-width: 2; stroke-linejoin: round; transition: fill .2s; }
+.hands .finger.on .digit { fill: var(--fc); stroke: color-mix(in oklab, var(--fc) 45%, #fff); stroke-width: 2.5; }
+.hands .joint { fill: none; stroke: color-mix(in oklab, var(--fc) 45%, var(--ink)); stroke-width: 1.6; stroke-linecap: round; opacity: .5; }
+.hands .nail { fill: color-mix(in oklab, var(--fc) 35%, #fff); }
 .kb .k.press0 .cap-top, .kb .k.press0 text { animation: cap0 .2s ease-out; }
 .kb .k.press1 .cap-top, .kb .k.press1 text { animation: cap1 .2s ease-out; }
 @keyframes cap0 { 30% { transform: translateY(2px); } }

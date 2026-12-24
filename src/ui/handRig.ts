@@ -5,15 +5,15 @@
 export type Pt = [number, number]
 
 /** Finger width, phalanx lengths (proximal → distal) and the knuckle's offset from the fingertip at rest
- * (x towards the other hand, y towards the wrist). Proportions follow real hands: fingers almost touch,
- * middle longest, pinky shortest with its knuckle furthest back; the hand leans in from the elbow. */
+ * (x towards the other hand, y towards the wrist). Proportions follow real hands: middle longest, pinky
+ * shortest and nearly straight on the home row, middle the most curled. */
 export const BONES = {
-  p: { w: 31, L: [64, 36, 29], k: [-17, 116] as Pt },
-  r: { w: 35, L: [74, 45, 32], k: [-10, 106] as Pt },
-  m: { w: 36, L: [80, 49, 34], k: [-5, 101] as Pt },
-  i: { w: 36, L: [73, 43, 32], k: [1, 107] as Pt },
+  p: { w: 28, L: [56, 33, 27], k: [-12, 100] as Pt },
+  r: { w: 32, L: [70, 44, 31], k: [-4, 108] as Pt },
+  m: { w: 34, L: [78, 48, 33], k: [3, 106] as Pt },
+  i: { w: 33, L: [70, 41, 30], k: [11, 106] as Pt },
 }
-export const THUMB_W = 42
+export const THUMB_W = 40
 export const SINK = 10 // finger length hidden under the palm
 
 // Pitch of each phalanx below horizontal (degrees): finger straight (curl 0) to fully curled (curl 1).
@@ -75,14 +75,12 @@ export function digit(K: Pt, T: Pt, w: number, L: number[] | null, bow = 0, nail
   const lat = (v: number) => bow * Math.sin(Math.PI * Math.min(1, Math.max(0, v / d)))
   const P = (v: number, s: number): Pt => [K[0] + u[0] * v + n[0] * (s + lat(v)), K[1] + u[1] * v + n[1] * (s + lat(v))]
 
-  // Half-width along the finger: flared where the fingers join, a little fuller at each joint, then a round tip.
-  const rt = h * (L ? 0.8 : 0.7)
-  const oc = d - rt // centre of the fingertip's round end
-  const shape: Pt[] = L
-    ? [[-SINK, 1.04], [o[1] * 0.4, 1.12], [o[1] * 0.72, 0.96], [o[1], 0.98], [(o[1] + o[2]) / 2, 0.9], [o[2], 0.89]]
-    : [[-4, 1.15], [o[1] * 0.5, 1], [o[1], 0.92], [(o[1] + d) / 2, 0.84]]
-  const prof: Pt[] = []
-  for (const [v, k] of shape) if (!prof.length || (v - prof[prof.length - 1][0] > 7 && oc - v > 7)) prof.push([v, h * k])
+  // Half-width along the finger: a gentle taper from the knuckle to a round tip.
+  const hw = L ? [1, 0.94, 0.88] : [1, 0.9]
+  const rt = h * (L ? 0.86 : 0.82)
+  const oc = Math.max(o[last - 1] + 2, d - rt) // centre of the fingertip's round end
+  const prof: Pt[] = [[L ? -SINK : -4, h]] // the base is hidden under the palm
+  for (let i = 0; i < last; i++) if (o[i] - prof[prof.length - 1][0] > 4 && oc - o[i] > 4) prof.push([o[i], h * hw[i]])
   prof.push([oc, rt])
   const cap = [40, 90, 140].map((a): Pt => P(oc + rt * Math.sin(rad(a)), rt * Math.cos(rad(a))))
   const outline = smooth([...prof.map(([v, s]) => P(v, s)), ...cap, ...[...prof].reverse().map(([v, s]) => P(v, -s))])
@@ -95,25 +93,20 @@ export function digit(K: Pt, T: Pt, w: number, L: number[] | null, bow = 0, nail
 
   let joints = ''
   for (let i = 1; i < last; i++) {
-    const s = h * 0.42
+    const s = h * hw[i] * 0.45
     joints += `M${P2(P(o[i], -s))}Q${P2(P(o[i] + 2.5, 0))} ${P2(P(o[i], s))}`
   }
   return { outline, nail, joints }
 }
 
-/** Back of the hand from the four knuckles (pinky first, m = 1 left hand, -1 right): over the webs between
- * the fingers, down the index side into the ball of the thumb, and on to a wrist that leans out to
- * the elbow, below the view. Wound like the digits, so all of them can share one filled path. */
+/** Palm from the four knuckles (pinky first, m = 1 left hand, -1 right): over the knuckle arch, down
+ * the index side past where the thumb leaves the hand, in to a wrist narrower than the
+ * knuckles, and on down the forearm below the view, then back up the pinky edge. */
 export function palm(m: 1 | -1, [p, r, md, i]: Pt[]) {
-  const web = (a: Pt, b: Pt): Pt => [(a[0] + b[0]) / 2 + 2 * m, (a[1] + b[1]) / 2 - 34]
-  const wrist = md[0] - 12 * m, wy = md[1] + 192
-  const pts: Pt[] = [
-    [p[0] - 21 * m, p[1] + 16], [p[0] - 15 * m, p[1] - 20], web(p, r), web(r, md), web(md, i), [i[0] + 17 * m, i[1] - 18],
-    [i[0] + 19 * m, i[1] + 14], [i[0] + 22 * m, i[1] + 48], [i[0] + 19 * m, i[1] + 88], [i[0] + 7 * m, i[1] + 126], [wrist + 46 * m, wy], [wrist + 44 * m, wy + 200],
-    [wrist - 54 * m, wy + 200], [wrist - 52 * m, wy], [p[0] - 11 * m, p[1] + 106], [p[0] - 20 * m, p[1] + 58],
-  ]
-  return smooth(m === 1 ? pts.reverse() : pts)
+  const wrist = (r[0] + md[0]) / 2 - 4 * m, wy = md[1] + 150
+  return smooth([
+    [p[0] - 19 * m, p[1] + 16], [p[0] - 9 * m, p[1] - 10], [r[0], r[1] - 13], [md[0], md[1] - 14], [i[0] + 4 * m, i[1] - 11],
+    [i[0] + 15 * m, i[1] + 6], [i[0] + 16 * m, i[1] + 44], [i[0] + 8 * m, i[1] + 88], [wrist + 33 * m, wy], [wrist + 36 * m, wy + 260],
+    [wrist - 36 * m, wy + 260], [wrist - 33 * m, wy], [p[0] + 2 * m, p[1] + 105], [p[0] - 12 * m, p[1] + 55],
+  ])
 }
-
-/** Soft marks on the back of the hand: a crease over each knuckle. */
-export const knuckles = (ks: Pt[]) => ks.map(([x, y]) => `M${P2([x - 9, y + 1])}Q${P2([x, y - 5])} ${P2([x + 9, y + 1])}`).join('')
