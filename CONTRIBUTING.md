@@ -5,7 +5,7 @@ Thanks for helping out! Bug reports, ideas and pull requests are all welcome.
 ## Setup
 
 ```sh
-git clone https://github.com/RayenMnif/typolearn.git
+git clone https://github.com/BrikaByte/typolearn.git
 cd typolearn
 npm install
 npm run dev

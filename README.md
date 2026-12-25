@@ -10,7 +10,7 @@ A typing trainer built on real books, real code, AI prompts and shell commands,<
 so every passage you practise teaches you something.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
-[![CI](https://github.com/RayenMnif/typolearn/actions/workflows/ci.yml/badge.svg)](https://github.com/RayenMnif/typolearn/actions/workflows/ci.yml)
+[![CI](https://github.com/BrikaByte/typolearn/actions/workflows/ci.yml/badge.svg)](https://github.com/BrikaByte/typolearn/actions/workflows/ci.yml)
 ![React 19](https://img.shields.io/badge/React-19-61dafb)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6)
 ![No backend](https://img.shields.io/badge/backend-none-success)
@@ -65,7 +65,7 @@ so every passage you practise teaches you something.
 You need [Node.js](https://nodejs.org/) 22 or newer.
 
 ```sh
-git clone https://github.com/RayenMnif/typolearn.git
+git clone https://github.com/BrikaByte/typolearn.git
 cd typolearn
 npm install
 npm run dev
@@ -105,4 +105,4 @@ Contributions are welcome: new books or exercises, translations, keyboard layout
 
 ## License
 
-[MIT](LICENSE) © Rayen Mnif. Book passages come from public-domain works (mostly via [Project Gutenberg](https://www.gutenberg.org/)).
+[MIT](LICENSE) © BrikaByte. Book passages come from public-domain works (mostly via [Project Gutenberg](https://www.gutenberg.org/)).

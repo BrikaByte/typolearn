@@ -3,13 +3,13 @@
   "version": "0.1.0",
   "description": "A typing trainer built on real books, code, prompts and shell commands.",
   "license": "MIT",
-  "author": "Rayen Mnif",
+  "author": "BrikaByte",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/RayenMnif/typolearn.git"
+    "url": "git+https://github.com/BrikaByte/typolearn.git"
   },
-  "homepage": "https://github.com/RayenMnif/typolearn#readme",
-  "bugs": "https://github.com/RayenMnif/typolearn/issues",
+  "homepage": "https://github.com/BrikaByte/typolearn#readme",
+  "bugs": "https://github.com/BrikaByte/typolearn/issues",
   "engines": {
     "node": ">=22"
   },
