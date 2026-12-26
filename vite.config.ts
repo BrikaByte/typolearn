@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 // Everything the app needs lives in the browser, so it should also open with no connection.
 // This writes a service worker that precaches the built files and serves them cache-first.
 // Navigations stay network-first, so a new deploy is picked up on the next page load.
-const PUBLIC_FILES = ['favicon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'manifest.webmanifest']
+const PUBLIC_FILES = ['favicon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'manifest.webmanifest', 'learn-touch-typing.html', 'type-real-books.html', 'typing-practice-for-programmers.html', 'arabic-touch-typing.html']
 
 function offline(): Plugin {
   let base = '/'
@@ -52,5 +52,19 @@ function offline(): Plugin {
 
 export default defineConfig({
   base: './',
-  plugins: [react(), offline()]
+  plugins: [react(), offline()],
+  build: {
+    chunkSizeWarningLimit: 500,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('react') || id.includes('react-dom')) return 'react'
+            if (id.includes('vite')) return 'vite'
+            return 'vendor'
+          }
+        }
+      }
+    }
+  }
 })
